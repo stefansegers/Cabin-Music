@@ -13,10 +13,20 @@
 	function collapse() {
 		player.expanded = false;
 	}
+
+	// Phone: the whole mini player opens Now Playing (like Apple Music), except Play / Next. The
+	// artist link is click-through there (see CSS), so tapping the name opens the player too.
+	function barTap(e: MouseEvent) {
+		if (!matchMedia('(max-width: 699px)').matches) return;
+		if ((e.target as Element).closest('.controls')) return;
+		if ((e.target as Element).closest('.art, .title')) return; // these already toggle
+		toggleExpanded();
+	}
 </script>
 
 {#if track}
-	<div class="bar">
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div class="bar" onclick={barTap}>
 		<div class="meta">
 			<button class="art" onclick={toggleExpanded} aria-label="Open now playing">
 				<Art thumb={artThumb} w={140} />
@@ -179,6 +189,12 @@
 		.play {
 			background: none;
 			color: var(--text);
+		}
+		.bar {
+			cursor: pointer;
+		}
+		.artist {
+			pointer-events: none;
 		}
 		.progress {
 			display: block;

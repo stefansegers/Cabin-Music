@@ -11,6 +11,7 @@
 	import { theme, setTheme, type ThemeChoice } from '$lib/stores/theme.svelte';
 	import { drive, setDrive, type Drive } from '$lib/stores/drive.svelte';
 	import { scale, setScale, SCALES } from '$lib/stores/scale.svelte';
+	import { columns, toggleColumn, COLUMNS } from '$lib/stores/columns.svelte';
 	import {
 		quality,
 		setQuality,
@@ -102,6 +103,21 @@
 			{#each SCALES as s (s)}
 				<button class="seg-btn" class:sel={scale.value === s} onclick={() => setScale(s)}>
 					{Math.round(s * 100)}%
+				</button>
+			{/each}
+		</div>
+	</div>
+
+	<div class="group">
+		<h2>Track list columns</h2>
+		<p class="dim">
+			What playlists and albums show next to each song. Just for this device — a phone has less room
+			than the car.
+		</p>
+		<div class="seg">
+			{#each COLUMNS as c (c.id)}
+				<button class="seg-btn" class:sel={columns[c.id]} onclick={() => toggleColumn(c.id)}>
+					{c.label}
 				</button>
 			{/each}
 		</div>

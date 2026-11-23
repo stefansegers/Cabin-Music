@@ -3,6 +3,7 @@
 	import { player, currentTrack, playList, enqueueLast } from '$lib/stores/player.svelte';
 	import { isLoved, toggleLove } from '$lib/stores/ratings.svelte';
 	import Icon from './Icon.svelte';
+	import { columns } from '$lib/stores/columns.svelte';
 	import { keyTags, hasKeyTags, camelotColor, camelotOrder } from '$lib/plex/keytags.svelte';
 
 	type SortBy = 'order' | 'title' | 'artist' | 'bpm' | 'key';
@@ -106,23 +107,25 @@
 						>{/if}
 				</span>
 				<span class="tail">
-					{#if kt?.bpm}<span class="bpm">{kt.bpm}</span>{/if}
-					{#if kt?.key}
+					{#if columns.bpm && kt?.bpm}<span class="bpm">{kt.bpm}</span>{/if}
+					{#if columns.key && kt?.key}
 						<span class="key" class:major={kt.key.endsWith('B')} style="--kc: {camelotColor(kt.key)}"
 							>{kt.key}</span
 						>
 					{/if}
-					<span class="dur">{fmt(t.duration)}</span>
+					{#if columns.dur}<span class="dur">{fmt(t.duration)}</span>{/if}
 				</span>
 			</button>
-			<button
-				class="love"
-				class:on={isLoved(t)}
-				onclick={() => toggleLove(t)}
-				aria-label={isLoved(t) ? 'Unlove' : 'Love'}
-			>
-				<Icon name={isLoved(t) ? 'heart-filled' : 'heart'} size={20} />
-			</button>
+			{#if columns.love}
+				<button
+					class="love"
+					class:on={isLoved(t)}
+					onclick={() => toggleLove(t)}
+					aria-label={isLoved(t) ? 'Unlove' : 'Love'}
+				>
+					<Icon name={isLoved(t) ? 'heart-filled' : 'heart'} size={20} />
+				</button>
+			{/if}
 			<button
 				class="add"
 				class:added={added[t.ratingKey]}
@@ -257,9 +260,44 @@
 		background: var(--text);
 		color: var(--bg);
 	}
-	@media (max-width: 600px) {
-		.bpm {
-			display: none;
+	/* Phone (portrait): give the title + artist the room — smaller number column, slimmer buttons.
+	   Which columns show is the Settings → Track list columns choice (phones start with key only). */
+	@media (max-width: 699px) {
+		li {
+			gap: 0;
+		}
+		.track {
+			grid-template-columns: 1.6rem 1fr auto;
+			gap: 0.6rem;
+			min-height: 3.5rem;
+			padding: 0.45rem 0.25rem 0.45rem 0.4rem;
+		}
+		.idx {
+			font-size: 0.85rem;
+		}
+		.title {
+			font-size: 1rem;
+		}
+		.artist {
+			font-size: 0.85rem;
+		}
+		.key {
+			min-width: 2.2rem;
+			padding: 0.1rem 0.3rem;
+			font-size: 0.78rem;
+		}
+		.love {
+			width: 2.5rem;
+		}
+		.add {
+			width: 2.5rem;
+			height: 2.5rem;
+			margin: 0 0.25rem 0 0.15rem;
+		}
+		.sortbtn {
+			min-height: 2.4rem;
+			padding: 0 0.9rem;
+			font-size: 0.9rem;
 		}
 	}
 	.love {

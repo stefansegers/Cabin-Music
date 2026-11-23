@@ -98,13 +98,21 @@
 		<path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z" fill="currentColor" />
 		<path d="M12 14v6" />
 	{:else if name === 'back30'}
-		<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6" />
-		<polyline points="3 3 6 6 9 3.5" />
-		<text x="12.5" y="15.6" text-anchor="middle" font-size="8.5" font-weight="700" fill="currentColor" stroke="none" font-family="system-ui, sans-serif">30</text>
+		<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+		<path d="M3 3v5h5" />
+		<!-- "30" drawn as strokes, not <text>: text snaps to whole-pixel font sizes and drifts
+		     off the arc at small display sizes. -->
+		<g stroke-width="1.75" transform="translate(12 12.9) scale(0.82) translate(-12.2 -12.15)">
+			<path d="M8.3 9.3H11L9.4 11.5C10.6 11.4 11.4 12.1 11.4 13.2C11.4 14.3 10.6 15 9.6 15C8.9 15 8.4 14.7 8.1 14.2" />
+			<ellipse cx="14.6" cy="12.15" rx="1.75" ry="2.85" />
+		</g>
 	{:else if name === 'fwd30'}
-		<path d="M20.5 12a8.5 8.5 0 1 1-2.5-6" />
-		<polyline points="21 3 18 6 15 3.5" />
-		<text x="11.5" y="15.6" text-anchor="middle" font-size="8.5" font-weight="700" fill="currentColor" stroke="none" font-family="system-ui, sans-serif">30</text>
+		<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+		<path d="M21 3v5h-5" />
+		<g stroke-width="1.75" transform="translate(12 12.9) scale(0.82) translate(-12.2 -12.15)">
+			<path d="M8.3 9.3H11L9.4 11.5C10.6 11.4 11.4 12.1 11.4 13.2C11.4 14.3 10.6 15 9.6 15C8.9 15 8.4 14.7 8.1 14.2" />
+			<ellipse cx="14.6" cy="12.15" rx="1.75" ry="2.85" />
+		</g>
 	{:else if name === 'chevron-right'}
 		<path d="M9 5l7 7-7 7" />
 	{:else if name === 'check'}
