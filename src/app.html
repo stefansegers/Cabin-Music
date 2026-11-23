@@ -2,7 +2,10 @@
 <html lang="en">
 	<head>
 		<meta charset="utf-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<meta name="mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-title" content="Cabin" />
 		<meta name="text-scale" content="scale" />
 		<meta name="theme-color" content="#16181d" />
 		<title>Cabin Music</title>
@@ -34,7 +37,11 @@
 				}
 				// Display size: scale the root font-size (layout lengths are rem). Keep default + range
 				// in sync with src/lib/stores/scale.svelte.ts.
-				var sc = window.devicePixelRatio > 1.25 ? 0.65 : 1;
+				// Phones and iPads were never zoomed like the car: they start at 100%.
+				var ua = navigator.userAgent;
+				var ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+				var small = Math.min(screen.width, screen.height) < 700;
+				var sc = ios || small ? 1 : window.devicePixelRatio > 1.25 ? 0.65 : 1;
 				try {
 					var saved = JSON.parse(localStorage.getItem('cabin.scale'));
 					if (typeof saved === 'number' && saved >= 0.5 && saved <= 1) sc = saved;

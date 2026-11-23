@@ -32,6 +32,10 @@
 		<line x1="4" y1="16" x2="20" y2="16" />
 		<circle cx="10" cy="8" r="2.6" fill="currentColor" stroke="none" />
 		<circle cx="15" cy="16" r="2.6" fill="currentColor" stroke="none" />
+	{:else if name === 'more'}
+		<circle cx="5" cy="12" r="1.8" fill="currentColor" stroke="none" />
+		<circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none" />
+		<circle cx="19" cy="12" r="1.8" fill="currentColor" stroke="none" />
 	{:else if name === 'play'}
 		<path d="M7 5l13 7-13 7z" fill="currentColor" stroke="none" />
 	{:else if name === 'pause'}

@@ -94,6 +94,8 @@
 			</div>
 
 			<div class="how">
+				<!-- Phone: you're already holding the phone, so sign in right here instead of scanning. -->
+				<a class="primary signin" href={authUrl} target="_blank" rel="noreferrer">Sign in with Plex</a>
 				<p class="step"><strong>Scan with your phone</strong> to sign in to Plex and authorize Cabin&nbsp;Music.</p>
 				<p class="or">Can't scan? <a href={authUrl} target="_blank" rel="noreferrer">Open the sign-in page here</a>.</p>
 				<p class="waiting"><span class="dot"></span> Waiting for you to authorize…</p>
@@ -219,6 +221,24 @@
 		}
 		50% {
 			opacity: 1;
+		}
+	}
+	.signin {
+		display: none;
+	}
+	@media (max-width: 699px) {
+		.qrwrap,
+		.step,
+		.or {
+			display: none;
+		}
+		.how .signin {
+			display: inline-flex;
+			color: #fff;
+			align-items: center;
+			justify-content: center;
+			text-decoration: none;
+			margin-bottom: 1rem;
 		}
 	}
 </style>

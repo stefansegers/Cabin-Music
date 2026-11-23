@@ -9,6 +9,6 @@
 	"theme_color": "#16181d",
 	"background_color": "#16181d",
 	"display": "standalone",
-	"orientation": "landscape",
+	"orientation": "any",
 	"start_url": "/"
 }

@@ -62,5 +62,17 @@
 		height: 100%;
 		overflow-y: auto;
 		overscroll-behavior: contain;
+		padding-top: env(safe-area-inset-top);
+	}
+	/* Phone (portrait): page, then mini player, then the tab bar (NavRail sets its own order). */
+	@media (max-width: 699px) {
+		.row {
+			display: contents;
+		}
+		.content {
+			flex: 1 1 0;
+			min-height: 0;
+			height: auto;
+		}
 	}
 </style>

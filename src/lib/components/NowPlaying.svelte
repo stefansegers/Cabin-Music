@@ -209,18 +209,18 @@
 
 	{#snippet controls()}
 		<div class="controls">
-			<button class="sec" class:on={loved} onclick={() => toggleLove(track)} aria-label={loved ? 'Unlove' : 'Love'}>
+			<button class="sec love" class:on={loved} onclick={() => toggleLove(track)} aria-label={loved ? 'Unlove' : 'Love'}>
 				<Icon name={loved ? 'heart-filled' : 'heart'} size={26} />
 			</button>
-			<button class="sec" class:on={player.shuffle} onclick={toggleShuffle} aria-label="Shuffle">
+			<button class="sec shuf" class:on={player.shuffle} onclick={toggleShuffle} aria-label="Shuffle">
 				<Icon name="shuffle" size={26} />
 			</button>
-			<button class="ctl" onclick={prev} aria-label="Previous"><Icon name="prev" size={34} /></button>
+			<button class="ctl prev" onclick={prev} aria-label="Previous"><Icon name="prev" size={34} /></button>
 			<button class="play" onclick={toggle} aria-label={player.playing ? 'Pause' : 'Play'}>
 				<Icon name={player.playing ? 'pause' : 'play'} size={42} />
 			</button>
-			<button class="ctl" onclick={() => next()} aria-label="Next"><Icon name="next" size={34} /></button>
-			<button class="sec" class:on={player.repeat !== 'off'} onclick={cycleRepeat} aria-label="Repeat">
+			<button class="ctl next" onclick={() => next()} aria-label="Next"><Icon name="next" size={34} /></button>
+			<button class="sec rep" class:on={player.repeat !== 'off'} onclick={cycleRepeat} aria-label="Repeat">
 				<Icon name="repeat" size={26} />
 				{#if player.repeat === 'one'}<span class="one">1</span>{/if}
 			</button>
@@ -236,10 +236,12 @@
 			{@render queuePanel()}
 		</aside>
 	{:else}
-		<button class="queuebtn pill" class:on={showQueue} onclick={() => (showQueue = !showQueue)} aria-label="Queue">
-			<Icon name="queue" size={30} /><span>Up next</span>
-		</button>
-		{@render radioButton('corner')}
+		<div class="corners">
+			{@render radioButton('corner')}
+			<button class="queuebtn pill" class:on={showQueue} onclick={() => (showQueue = !showQueue)} aria-label="Queue">
+				<Icon name="queue" size={30} /><span>Up next</span>
+			</button>
+		</div>
 		{#if radioNote}<div class="radionote" role="status">{radioNote}</div>{/if}
 
 		{#if showQueue}
@@ -290,7 +292,7 @@
 	.close,
 	.queuebtn,
 	.radiobtn.corner {
-		position: absolute;
+		position: relative;
 		width: 4rem;
 		height: 4rem;
 		border-radius: 50%;
@@ -301,8 +303,23 @@
 		z-index: 1;
 	}
 	.close {
+		position: absolute;
 		top: 1.25rem;
 		left: 1.25rem;
+	}
+	/* Up next + Song radio: top corner opposite the close button (top-right; top-left for RHD). */
+	.corners {
+		position: absolute;
+		top: 1.25rem;
+		right: 1.25rem;
+		z-index: 1;
+		display: flex;
+		gap: 0.75rem;
+	}
+	:global([data-drive='rhd']) .corners {
+		right: auto;
+		left: 1.25rem;
+		flex-direction: row-reverse;
 	}
 	/* Corner buttons with a label, so it's obvious what they do (an icon alone was easy to miss). */
 	.np .pill {
@@ -317,16 +334,16 @@
 		font-weight: 600;
 		white-space: nowrap;
 	}
-	/* Narrow screens: keep the controls clear of the corner buttons. */
+	/* Narrow screens: keep the content clear of the top corner buttons. */
 	.np:not(.wide) {
-		padding-bottom: 7rem;
+		padding-top: 6.75rem;
 	}
 	.pill.busy {
 		opacity: 0.6;
 	}
 	.radionote {
 		position: absolute;
-		bottom: 6.75rem;
+		top: 6.5rem;
 		right: 1.25rem;
 		z-index: 1;
 		padding: 0.75rem 1.1rem;
@@ -342,8 +359,6 @@
 		left: 1.25rem;
 	}
 	.queuebtn {
-		bottom: 1.25rem;
-		left: 1.25rem;
 		color: var(--text-dim);
 	}
 	.queuebtn.on {
@@ -353,24 +368,15 @@
 		color: var(--text);
 		background: var(--surface);
 	}
-	.radiobtn.corner {
-		bottom: 1.25rem;
-		right: 1.25rem;
-	}
-	/* Right-hand drive: mirror the corner controls to the side nearest the driver (the right). */
-	:global([data-drive='rhd']) .close,
-	:global([data-drive='rhd']) .queuebtn {
+	/* Right-hand drive: the close button on the driver's side (the right). */
+	:global([data-drive='rhd']) .close {
 		left: auto;
 		right: 1.25rem;
-	}
-	:global([data-drive='rhd']) .radiobtn.corner {
-		right: auto;
-		left: 1.25rem;
 	}
 	/* As big as the screen allows (up to ~560 px, whatever the display size): the screen height minus
 	   what sits above and below it (title, seekbar, controls, padding). */
 	.art {
-		width: max(10rem, min(100%, calc(100vh - 30rem), 560px));
+		width: max(10rem, min(100%, calc(100vh - 34rem), 560px));
 		flex: 0 0 auto;
 		aspect-ratio: 1;
 		border-radius: 1.125rem;
@@ -572,11 +578,37 @@
 		opacity: 0.3;
 	}
 
+	/* Two symmetric rows so Play sits dead centre: prev · PLAY · next, then shuffle · love · repeat. */
 	.controls {
 		flex: 0 0 auto;
-		display: flex;
+		display: grid;
+		grid-template-columns: repeat(3, auto);
+		grid-template-areas:
+			'prev play next'
+			'shuf love rep';
+		justify-content: center;
+		justify-items: center;
 		align-items: center;
-		gap: clamp(1rem, 3vw, 2rem);
+		column-gap: clamp(2rem, 5vw, 3.5rem);
+		row-gap: 0.5rem;
+	}
+	.prev {
+		grid-area: prev;
+	}
+	.play {
+		grid-area: play;
+	}
+	.next {
+		grid-area: next;
+	}
+	.shuf {
+		grid-area: shuf;
+	}
+	.love {
+		grid-area: love;
+	}
+	.rep {
+		grid-area: rep;
 	}
 	.ctl {
 		display: grid;
@@ -613,5 +645,86 @@
 		bottom: 0.625rem;
 		font-size: 0.7rem;
 		font-weight: 700;
+	}
+
+	/* Phone (portrait): compact. Up next / Song radio become round icons (labels hidden). */
+	@media (max-width: 699px) {
+		.np:not(.wide) {
+			gap: 0.9rem;
+			padding: calc(4.75rem + env(safe-area-inset-top)) 1.25rem
+				calc(1.25rem + env(safe-area-inset-bottom));
+		}
+		.close {
+			top: calc(0.75rem + env(safe-area-inset-top));
+			left: 0.75rem;
+			width: 3.25rem;
+			height: 3.25rem;
+		}
+		:global([data-drive='rhd']) .close {
+			right: 0.75rem;
+		}
+		.corners {
+			top: calc(0.75rem + env(safe-area-inset-top));
+			right: 0.75rem;
+			gap: 0.5rem;
+		}
+		:global([data-drive='rhd']) .corners {
+			left: 0.75rem;
+		}
+		.np .corners .pill {
+			width: 3.25rem;
+			height: 3.25rem;
+			padding: 0;
+			justify-content: center;
+		}
+		.corners .pill span {
+			display: none;
+		}
+		.radionote {
+			top: calc(4.5rem + env(safe-area-inset-top));
+			left: 1rem;
+			right: 1rem;
+		}
+		.art {
+			width: max(10rem, min(100%, calc(100dvh - 32rem), 560px));
+			border-radius: 0.875rem;
+		}
+		.info h1 {
+			font-size: 1.4rem;
+		}
+		.info p {
+			font-size: 1rem;
+		}
+		.seek,
+		.skips {
+			width: 100%;
+		}
+		.skips {
+			margin-top: -0.6rem;
+		}
+		.skip {
+			width: 3.5rem;
+			height: 3.5rem;
+		}
+		.controls {
+			column-gap: 2.25rem;
+			row-gap: 0.4rem;
+		}
+		.play {
+			width: 5.25rem;
+			height: 5.25rem;
+		}
+		.ctl {
+			width: 4rem;
+			height: 4rem;
+		}
+		.sec {
+			width: 3.25rem;
+			height: 3.25rem;
+		}
+		.one {
+			right: 0.4rem;
+			bottom: 0.3rem;
+		}
 	}
 </style>

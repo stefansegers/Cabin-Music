@@ -42,6 +42,10 @@
 		<div class="seek">
 			<Seekbar current={player.currentTime} duration={player.duration} onseek={seek} />
 		</div>
+		<!-- Phone: a thin progress line instead of the seekbar (seeking lives in Now Playing). -->
+		<div class="progress" aria-hidden="true">
+			<div style="width: {player.duration ? (player.currentTime / player.duration) * 100 : 0}%"></div>
+		</div>
 	</div>
 
 	{#if player.expanded}
@@ -130,5 +134,64 @@
 	.seek {
 		flex: 1 1 0;
 		min-width: 7.5rem;
+	}
+	.progress {
+		display: none;
+	}
+
+	/* Phone (portrait): a compact mini player above the tab bar — art, title, play, next. */
+	@media (max-width: 699px) {
+		.bar {
+			order: 2;
+			position: relative;
+			gap: 0.5rem;
+			padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+			padding-left: max(0.75rem, env(safe-area-inset-left));
+			padding-right: max(0.5rem, env(safe-area-inset-right));
+		}
+		.meta {
+			max-width: none;
+			gap: 0.7rem;
+		}
+		.art {
+			width: 3rem;
+			height: 3rem;
+			border-radius: 0.4rem;
+		}
+		.title {
+			font-size: 0.95rem;
+		}
+		.artist {
+			font-size: 0.82rem;
+		}
+		.controls {
+			gap: 0;
+		}
+		.controls .ctl:first-child,
+		.seek {
+			display: none;
+		}
+		.ctl,
+		.play {
+			width: 3rem;
+			height: 3rem;
+		}
+		.play {
+			background: none;
+			color: var(--text);
+		}
+		.progress {
+			display: block;
+			position: absolute;
+			left: 0;
+			right: 0;
+			top: -1px;
+			height: 2px;
+			background: var(--slider-track);
+		}
+		.progress div {
+			height: 100%;
+			background: var(--accent);
+		}
 	}
 </style>

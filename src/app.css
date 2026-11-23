@@ -105,3 +105,24 @@ a {
 .dim {
 	color: var(--text-dim);
 }
+
+/* Phone (portrait): held in the hand, not reached for at arm's length — smaller targets and
+   tighter page margins. The car and tablets never match this. */
+@media (max-width: 699px) {
+	:root {
+		--tap-min: 3.25rem;
+		--radius: 0.9rem;
+	}
+	body {
+		font-size: 1rem;
+	}
+	.page {
+		padding: 1rem 1rem 1.5rem;
+		padding-left: max(1rem, env(safe-area-inset-left));
+		padding-right: max(1rem, env(safe-area-inset-right));
+	}
+	.page > h1 {
+		font-size: 1.75rem;
+		margin-bottom: 0.9rem;
+	}
+}

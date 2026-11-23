@@ -16,10 +16,18 @@ const KEY = STORAGE_PREFIX + 'scale';
 // Default 65% ≈ 1/1.53 (Model 3/Y; S/X measure 1/1.56): restores the pre-2026.26 look on the car.
 // Browsers still reporting dpr ≤ 1.25 (older firmware, plain desktop monitors) were never inflated,
 // so they keep 100%.
-// ponytail: dpr can't tell the car's zoom from a HiDPI screen (and the car has no UA token any
-// more), so Retina desktops and phones also default to 65% — pick another size once in Settings.
-export const SCALE_DEFAULT =
-	typeof devicePixelRatio === 'number' && devicePixelRatio > 1.25 ? 0.65 : 1;
+// Phones (shortest screen side < 700 css px) and iPads/iPhones start at 100%: they were never
+// zoomed like the car. ponytail: dpr can't tell the car's zoom from a Retina desktop (and the car
+// has no UA token any more), so Retina Macs still default to 65% — pick another size in Settings.
+function defaultScale(): number {
+	if (typeof navigator === 'undefined' || typeof screen === 'undefined') return 1;
+	const ua = navigator.userAgent;
+	const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+	const small = Math.min(screen.width, screen.height) < 700;
+	if (ios || small) return 1;
+	return devicePixelRatio > 1.25 ? 0.65 : 1;
+}
+export const SCALE_DEFAULT = defaultScale();
 export const SCALES = [0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.9, 1];
 
 function loadScale(): number {
