@@ -123,9 +123,10 @@ async function getJson(url: string): Promise<any> {
 }
 
 /** Per request: did a source fail (rate limit, outage)? Then the answer must not be cached. */
-type Ctx = { failed: boolean };
-const soft = (ctx: Ctx) => () => {
+type Ctx = { failed: boolean; why: string[] };
+const soft = (ctx: Ctx, src = '') => (e?: unknown) => {
 	ctx.failed = true;
+	ctx.why.push(`${src}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 120));
 	return null;
 };
 
@@ -135,11 +136,11 @@ async function audioDb(env: ExtEnv, ctx: Ctx, name: string, mbid: string | null)
 	const key = encodeURIComponent((env.AUDIODB_KEY ?? '').trim() || '123');
 	let a: any = null;
 	if (mbid) {
-		const d = await getJson(`https://www.theaudiodb.com/api/v1/json/${key}/artist-mb.php?i=${encodeURIComponent(mbid)}`).catch(soft(ctx));
+		const d = await getJson(`https://www.theaudiodb.com/api/v1/json/${key}/artist-mb.php?i=${encodeURIComponent(mbid)}`).catch(soft(ctx, 'TheAudioDB'));
 		a = d?.artists?.[0] ?? null;
 	}
 	if (!a && name) {
-		const d = await getJson(`https://www.theaudiodb.com/api/v1/json/${key}/search.php?s=${encodeURIComponent(name)}`).catch(soft(ctx));
+		const d = await getJson(`https://www.theaudiodb.com/api/v1/json/${key}/search.php?s=${encodeURIComponent(name)}`).catch(soft(ctx, 'TheAudioDB'));
 		a = (d?.artists ?? []).find((x: any) => norm(x?.strArtist ?? '') === norm(name)) ?? null;
 	}
 	if (!a) return null;
@@ -156,7 +157,7 @@ async function audioDb(env: ExtEnv, ctx: Ctx, name: string, mbid: string | null)
 
 async function deezer(ctx: Ctx, name: string): Promise<string | null> {
 	if (!name) return null;
-	const d = await getJson(`https://api.deezer.com/search/artist?q=${encodeURIComponent(name)}&limit=5`).catch(soft(ctx));
+	const d = await getJson(`https://api.deezer.com/search/artist?q=${encodeURIComponent(name)}&limit=5`).catch(soft(ctx, 'Deezer'));
 	const hit = (d?.data ?? []).find((x: any) => norm(x?.name ?? '') === norm(name));
 	const pic: string | undefined = hit?.picture_xl;
 	// Deezer's "no picture" placeholder has an empty hash: …/images/artist//1000x1000…
@@ -185,11 +186,11 @@ async function discogs(env: ExtEnv, ctx: Ctx, name: string): Promise<ExtArtist['
 	};
 	const d = await get(
 		`https://api.discogs.com/database/search?type=artist&per_page=10&q=${encodeURIComponent(name)}`
-	).catch(soft(ctx));
+	).catch(soft(ctx, 'Discogs'));
 	// Discogs numbers same-named artists: "Anti-Chaos (2)". Take the best-ranked exact match.
 	const hit = (d?.results ?? []).find((r: any) => norm(String(r?.title ?? '').replace(/\s*\(\d+\)$/, '')) === norm(name));
 	if (!hit?.id) return null;
-	const a = await get(`https://api.discogs.com/artists/${hit.id}`).catch(soft(ctx));
+	const a = await get(`https://api.discogs.com/artists/${hit.id}`).catch(soft(ctx, 'Discogs'));
 	if (!a) return null;
 	const imgs: any[] = Array.isArray(a.images) ? a.images : [];
 	const img = imgs.find((i) => i.type === 'primary') ?? imgs[0];
@@ -228,7 +229,7 @@ export async function handleExtArtist(request: Request, env: ExtEnv, url: URL): 
 
 	// "A, B" / "A feat. B" / "A & B" are rarely known as such: fall back to the main artist.
 	const main = name.split(/\s+(?:feat\.?|ft\.?|featuring|vs\.?|x|&)\s+|\s*[,;/]\s*/i)[0]?.trim() ?? '';
-	const ctx: Ctx = { failed: false };
+	const ctx: Ctx = { failed: false, why: [] };
 	let [adb, dz] = await Promise.all([audioDb(env, ctx, name, mbid), deezer(ctx, name)]);
 	if (main && norm(main) !== norm(name)) {
 		if (!adb) adb = await audioDb(env, ctx, main, null);
@@ -250,7 +251,8 @@ export async function handleExtArtist(request: Request, env: ExtEnv, url: URL): 
 	};
 	// Deezer's square photo is also usable as a (blurred) hero when there is no wide one.
 	if (dz && !out.thumb) out.thumb = dz;
-	const body = JSON.stringify({ ...out, deezer: dz, partial: ctx.failed });
+	// `failed` says which source failed and why (rate limit, auth, outage), for diagnosis.
+	const body = JSON.stringify({ ...out, deezer: dz, partial: ctx.failed, failed: ctx.why });
 	const hit = out.wide.length > 0 || !!out.thumb || !!out.bioNL || !!out.bioEN || !!dg;
 	// A source that failed (e.g. TheAudioDB's 30/min limit) may know more next time: don't cache.
 	const res = new Response(body, {
@@ -264,4 +266,87 @@ export async function handleExtArtist(request: Request, env: ExtEnv, url: URL): 
 	const out2 = new Response(res.body, res);
 	out2.headers.set('x-ext-live', '1');
 	return out2;
+}
+
+// ── /ext/cover?artist=…&title=…&album=… ─────────────────────────────────────────────────────────
+// An album cover for a track whose album has no art in Plex. Deezer first (by track, then by
+// album; no key), then Discogs release search (with the token). Edge-cached for 30 days.
+const COVER_TTL = 30 * 86400;
+
+export async function handleExtCover(env: ExtEnv, url: URL): Promise<Response> {
+	const artist = (url.searchParams.get('artist') ?? '').trim().slice(0, 200);
+	const title = (url.searchParams.get('title') ?? '').trim().slice(0, 200);
+	const album = (url.searchParams.get('album') ?? '').trim().slice(0, 200);
+	if (!artist || (!title && !album)) return new Response('missing artist/title', { status: 400 });
+
+	const cacheKey = new Request(
+		`https://ext-cache.invalid/cover/v2?a=${encodeURIComponent(norm(artist))}&t=${encodeURIComponent(norm(title))}&b=${encodeURIComponent(norm(album))}`
+	);
+	const cache = (caches as unknown as { default: Cache }).default;
+	const cached = await cache.match(cacheKey);
+	if (cached) return cached;
+
+	const ctx: Ctx = { failed: false, why: [] };
+	const main = artist.split(/\s+(?:feat\.?|ft\.?|featuring|vs\.?|x|&)\s+|\s*[,;/]\s*/i)[0]?.trim() || artist;
+	const plain = (t: string) => norm(t.replace(/\s*[([].*?[)\]]\s*/g, ' '));
+	const artistOk = (n: string) => {
+		const a = norm(n ?? '');
+		return a === norm(artist) || a === norm(main) || norm(artist).includes(a) || a.includes(norm(main));
+	};
+	let cover: string | null = null;
+	let from = '';
+
+	// Deezer by track: the track's own album (singles/EPs are often only here). Plain search — the
+	// advanced artist:"…" track:"…" form misses a lot. Only an exact title + artist match counts: a
+	// different song's cover would be wrong.
+	if (title) {
+		const d = await getJson(
+			`https://api.deezer.com/search/track?limit=15&q=${encodeURIComponent(`${main} ${title.replace(/\s*[([].*?[)\]]\s*/g, ' ').trim()}`)}`
+		).catch(soft(ctx, 'Deezer'));
+		const hits: any[] = (d?.data ?? []).filter((h: any) => artistOk(h?.artist?.name) && plain(h?.title ?? '') === plain(title));
+		const hit = hits.find((h) => album && plain(h?.album?.title ?? '') === plain(album)) ?? hits[0];
+		if (hit?.album?.cover_xl && !String(hit.album.cover_xl).includes('/cover//')) {
+			cover = hit.album.cover_xl;
+			from = 'Deezer';
+		}
+	}
+	// Deezer by album.
+	if (!cover && album) {
+		const d = await getJson(
+			`https://api.deezer.com/search/album?limit=10&q=${encodeURIComponent(`${main} ${album}`)}`
+		).catch(soft(ctx, 'Deezer'));
+		const hit = (d?.data ?? []).find((h: any) => artistOk(h?.artist?.name) && plain(h?.title ?? '') === plain(album));
+		if (hit?.cover_xl && !String(hit.cover_xl).includes('/cover//')) {
+			cover = hit.cover_xl;
+			from = 'Deezer';
+		}
+	}
+	// Discogs release search (vinyl/white labels, mix CDs).
+	const token = (env.DISCOGS_TOKEN ?? '').trim();
+	if (!cover && token) {
+		const q = new URLSearchParams({ type: 'release', per_page: '10', artist: main });
+		if (album) q.set('release_title', album);
+		else q.set('track', title);
+		const res = await fetch(`https://api.discogs.com/database/search?${q}`, {
+			headers: { Authorization: `Discogs token=${token}`, 'User-Agent': 'Teslaplex/1.0', Accept: 'application/json' }
+		}).catch(soft(ctx, 'Discogs'));
+		if (res && !res.ok) soft(ctx, 'Discogs')(new Error(`HTTP ${res.status}`));
+		const d: any = res?.ok ? await res.json().catch(() => null) : null;
+		const hit = (d?.results ?? []).find(
+			(r: any) => typeof r?.cover_image === 'string' && r.cover_image.startsWith('https://') && !/spacer\.gif$/.test(r.cover_image)
+		);
+		if (hit) {
+			cover = hit.cover_image;
+			from = 'Discogs';
+		}
+	}
+
+	const res = new Response(JSON.stringify({ cover, from, partial: ctx.failed, failed: ctx.why }), {
+		headers: {
+			'content-type': 'application/json',
+			'cache-control': ctx.failed && !cover ? 'no-store' : `public, max-age=${cover ? COVER_TTL : MISS_TTL}`
+		}
+	});
+	if (!ctx.failed || cover) await cache.put(cacheKey, res.clone());
+	return res;
 }

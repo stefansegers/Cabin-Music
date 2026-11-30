@@ -15,7 +15,7 @@
 // a cookie or shipped to the client. Rotating the secret invalidates every existing cookie. The
 // static SPA shell is always served (it holds no secrets); it just can't reach Plex until unlocked.
 
-import { handleExtArtist, handleExtStore } from './extinfo';
+import { handleExtArtist, handleExtStore, handleExtCover } from './extinfo';
 
 interface Env {
 	ASSETS: { fetch: (request: Request) => Promise<Response> };
@@ -360,6 +360,14 @@ export default {
 				return new Response(GATE_401_BODY, { status: 401, headers: { 'cache-control': 'no-store' } });
 			}
 			return handleExtArtist(request, env, url);
+		}
+
+		if (url.pathname === '/ext/cover') {
+			// Album cover from outside Plex for tracks whose album has none (Studio). Same gate.
+			if (!(await isAuthed(request, env))) {
+				return new Response(GATE_401_BODY, { status: 401, headers: { 'cache-control': 'no-store' } });
+			}
+			return handleExtCover(env, url);
 		}
 
 		if (url.pathname === '/ext/store') {

@@ -11,8 +11,9 @@
 	import { trackArtist, trackArtistHref } from '$lib/plex/artist';
 	import { getMetadata } from '$lib/plex/library';
 	import { serverFetch } from '$lib/plex/media';
-	import Art from '$lib/components/Art.svelte';
 	import { coverOf } from '$lib/plex/cover';
+	import { extCover } from './extCover.svelte';
+	import StudioImg from './StudioImg.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import type { Metadata } from '$lib/plex/types';
 	import ArtistHero from './ArtistHero.svelte';
@@ -84,17 +85,24 @@
 	$effect(() => {
 		const k = track?.parentRatingKey;
 		album = null;
-		if (!k) return;
+		albumDone = false;
+		if (!k) {
+			albumDone = true;
+			return;
+		}
 		const ctrl = new AbortController();
 		getMetadata(k, ctrl.signal)
 			.then((m) => !ctrl.signal.aborted && (album = m))
-			.catch(() => {});
+			.catch(() => {})
+			.finally(() => !ctrl.signal.aborted && (albumDone = true));
 		return () => ctrl.abort();
 	});
 
 	const upNext = $derived(player.queue.slice(player.index + 1, player.index + 41).map((t, n) => ({ t, i: player.index + 1 + n })));
 	// The album (fetched below for year/label) also covers tracks that arrive without any cover field.
-	const coverThumb = $derived(coverOf(track) ?? album?.thumb ?? null);
+	let albumDone = $state(false);
+	// Plex first (track, then its album); only when Plex has none, an outside cover (Deezer/Discogs).
+	const coverThumb = $derived(coverOf(track) ?? album?.thumb ?? (albumDone ? extCover(track) : null));
 	const queueLeft = $derived(Math.max(0, player.queue.length - player.index - 1));
 	// The panel shows the next few songs so the photo stays visible; "Alle tonen" opens it up.
 	const QUEUE_PEEK = 5;
@@ -172,7 +180,7 @@
 
 			<div class="panel" class:nocover={!coverThumb} class:noqueue={!studioPrefs.showQueue}>
 				{#if coverThumb}
-					<div class="cover"><Art thumb={coverThumb} w={560} /></div>
+					<div class="cover"><StudioImg src={coverThumb} w={560} /></div>
 				{/if}
 
 				<div class="meta">
@@ -243,7 +251,7 @@
 								{#each queueShown as { t, i } (t.ratingKey + ':' + i)}
 									<li>
 										<button class="row" onclick={() => jumpTo(i)}>
-											<span class="cov"><Art thumb={coverOf(t)} w={72} /></span>
+											<span class="cov"><StudioImg src={coverOf(t) ?? extCover(t)} w={72} /></span>
 											<span class="tt">
 												<span class="title">{t.title}</span>
 												<span class="sub2">{trackArtist(t)}</span>
@@ -306,13 +314,13 @@
 		position: relative;
 		display: flex;
 		flex-direction: column;
-		height: calc(100dvh - 0px);
-		height: 100cqh;
-		min-height: 560px;
 	}
+	/* The photo takes what the panel (~330px) leaves of the screen, but stays a wide band (at most
+	   ~58% of the width) on tall/portrait windows. */
 	.photo {
-		flex: 1 1 auto;
-		min-height: 240px;
+		flex: none;
+		height: min(calc(100cqh - 330px), 58vw);
+		min-height: 260px;
 		position: relative;
 	}
 	.photo :global(.hero.fill) {
@@ -738,12 +746,8 @@
 			width: 200px;
 			margin-top: -100px;
 		}
-		.stage {
-			height: auto;
-		}
 		.photo {
-			flex: 0 0 auto;
-			height: 46vw;
+			height: min(46vw, 60cqh);
 		}
 		.queue.all {
 			position: static;
