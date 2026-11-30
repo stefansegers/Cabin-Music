@@ -33,7 +33,10 @@
 	{#if wide}
 		<div class="bg img"><StudioImg src={wide} w={1920} h={1080} /></div>
 	{:else if square}
-		<div class="bg blurred"><StudioImg src={square} w={600} /></div>
+		<!-- A square photo made into a header: sharp on the right at full height, the same photo
+		     enlarged and blurred filling the rest, blended at the seam. -->
+		<div class="bg blurred"><StudioImg src={square} w={400} /></div>
+		<div class="sharp"><StudioImg src={square} w={1000} /></div>
 	{:else if gradient}
 		<div class="bg grad" style="background: {gradient}"></div>
 	{/if}
@@ -70,16 +73,30 @@
 	.img :global(img) {
 		object-position: center 22%;
 	}
-	/* Softened, not erased: you can still see what the photo/cover is. The slight scale hides
-	   the blur's soft edges. */
+	/* Backdrop: the photo enlarged and blurred (colour and mood, not detail). The scale hides the
+	   blur's soft edges. */
 	.blurred {
 		inset: 0;
-		filter: blur(10px) saturate(1.1);
-		transform: scale(1.06);
-		opacity: 0.8;
+		filter: blur(28px) saturate(1.15) brightness(0.75);
+		transform: scale(1.15);
 	}
 	.blurred :global(img) {
 		object-position: center 30%;
+	}
+	/* The photo itself, sharp, at the right, as tall as the band; its left edge melts into the
+	   backdrop. */
+	.sharp {
+		position: absolute;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		aspect-ratio: 1;
+		max-width: 72%;
+		-webkit-mask-image: linear-gradient(to right, transparent 0%, #000 38%);
+		mask-image: linear-gradient(to right, transparent 0%, #000 38%);
+	}
+	.sharp :global(img) {
+		object-position: center 25%;
 	}
 	.grad {
 		opacity: 0.55;

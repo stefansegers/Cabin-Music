@@ -76,6 +76,7 @@ export async function handleExtStore(request: Request, env: ExtEnv): Promise<Res
 					? {
 							url: httpsUrl(e.discogs.url)!,
 							image: httpsUrl(e.discogs.image),
+							wide: httpsUrl(e.discogs.wide),
 							bio: text(e.discogs.bio, 8000),
 							realname: text(e.discogs.realname, 200),
 							aliases: (Array.isArray(e.discogs.aliases) ? e.discogs.aliases : []).map((x: unknown) => text(x, 120)).filter(Boolean).slice(0, 12) as string[],
@@ -107,6 +108,8 @@ export interface ExtArtist {
 	discogs?: {
 		url: string;
 		image: string | null;
+		/** A landscape photo (DJ booth, stage) — usable as a wide hero. */
+		wide?: string | null;
 		bio: string | null; // English, markup stripped
 		realname: string | null;
 		aliases: string[];
@@ -206,10 +209,15 @@ async function discogs(env: ExtEnv, ctx: Ctx, name: string): Promise<ExtArtist['
 	if (!a) return null;
 	const imgs: any[] = Array.isArray(a.images) ? a.images : [];
 	const img = imgs.find((i) => i.type === 'primary') ?? imgs[0];
+	// Discogs often has landscape shots of DJs: the widest big-enough one can serve as a hero.
+	const land = imgs
+		.filter((i) => typeof i?.uri === 'string' && i.uri.startsWith('https://') && i.width >= 800 && i.width >= 1.35 * i.height)
+		.sort((x, y) => y.width - x.width)[0];
 	const names = (v: unknown) => (Array.isArray(v) ? v.map((x: any) => String(x?.name ?? '').replace(/\s*\(\d+\)$/, '')).filter(Boolean) : []);
 	return {
 		url: typeof a.uri === 'string' ? a.uri : `https://www.discogs.com/artist/${hit.id}`,
 		image: typeof img?.uri === 'string' && img.uri.startsWith('https://') ? img.uri : null,
+		wide: land?.uri ?? null,
 		bio: a.profile ? discogsText(String(a.profile)) || null : null,
 		realname: a.realname ? discogsText(String(a.realname)) : null,
 		aliases: names(a.aliases).slice(0, 12),
@@ -252,14 +260,14 @@ export async function handleExtArtist(request: Request, env: ExtEnv, url: URL): 
 		if (!adb) adb = await audioDb(env, ctx, main, null);
 		if (!dz) dz = await deezer(ctx, main);
 	}
-	// Discogs fills the gaps (no bio, or no photo at all) — most of the dance long tail.
+	// Discogs fills the gaps (no bio, no photo, or no wide hero photo) — most of the dance long tail.
 	let dg: ExtArtist['discogs'] = null;
-	if (!(adb?.bioNL || adb?.bioEN) || !(adb?.thumb || dz)) {
+	if (!(adb?.bioNL || adb?.bioEN) || !(adb?.thumb || dz) || !adb?.wide?.length) {
 		dg = await discogs(env, ctx, name);
 		if (!dg && main && norm(main) !== norm(name)) dg = await discogs(env, ctx, main);
 	}
 	const out: ExtArtist = {
-		wide: adb?.wide ?? [],
+		wide: adb?.wide?.length ? adb.wide : dg?.wide ? [dg.wide] : [],
 		thumb: adb?.thumb ?? dz ?? dg?.image ?? null,
 		bioNL: adb?.bioNL ?? null,
 		bioEN: adb?.bioEN ?? null,

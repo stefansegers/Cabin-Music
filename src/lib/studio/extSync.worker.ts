@@ -26,7 +26,7 @@ export type SyncMsg =
 	| { type: 'done'; stopped: boolean }
 	| { type: 'error'; message: string };
 
-const PACE_MS = 2600; // per artist that needed the outside services (~1.4 TheAudioDB calls each)
+const PACE_MS = 3300; // per artist that needed the outside services: stays under TheAudioDB's 30/min and Discogs' 60/min
 const FLUSH_EVERY = 400; // artists per /ext/store call (keeps KV writes low)
 const SKIP = /^(various( artists)?|va|v\.a\.|verschillende artiesten|diverse artiesten|unknown artist)$/i;
 
