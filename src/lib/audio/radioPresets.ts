@@ -3,8 +3,8 @@
 // The chain (radioChain.ts), in order:
 //   1. agc       — a slow level rider: measures loudness and turns the gain up/down toward targetDb,
 //                  so quiet and loud songs come out about equally loud (like a radio station's AGC)
-//   2. multiband — Tone.MultibandCompressor: low / mid / high compressed separately
-//   3. eq        — EQ3 on the SAME crossovers as the multiband: extra low end and "air" up top
+//   2. multiband — Linkwitz-Riley crossover + a Tone.Compressor per band (low / mid / high)
+//   3. eq        — a gain per band of that same split: extra low end and "air" up top
 //   4. makeupDb  — net make-up gain after the multiband
 //   5. limiter   — Tone.Limiter (hard knee), ceiling at ceilingDb, then a soft-clip safety net that
 //                  catches its overshoots: output never goes above -0.2 dBFS
@@ -15,11 +15,13 @@
 //
 // Gain staging: Chrome's compressor secretly adds make-up gain of its own; radioChain.ts cancels
 // it, so eq.*Db is the tonal change you hear and makeupDb is the real net boost. The makeupDb values
-// were set by measuring (offline render in Chromium, BS.1770 loudness, 2026-11-30):
+// were set by measuring (offline render in Chromium, BS.1770 loudness, 2026-11-30, after the
+// LR4 crossover fix):
 //                         Off      Licht    Radio    Max
-//   loud master (EDM)    -6.0     -7.0     -6.9     -6.9   LUFS   → about level with Off
-//   quiet master (1980)  -13.3    -9.9     -10.9    -11.0  LUFS   → brought up 2.4–3.4 dB
-//   peaks                 0.0     ≤ -0.22 dBFS everywhere
+//   loud master (EDM)    -6.0     -6.4     -6.0     -5.7   LUFS   → level with Off (±0.4 dB)
+//   quiet master (1980)  -13.3    -7.8     -7.4     -7.3   LUFS   → brought up ~6 dB
+//   peaks                 0.0     -0.31 dBFS everywhere
+//   stereo width (side/mid vs Off): Licht 0.0, Radio -0.6, Max -1.2 dB (the extra bass is mono)
 // So the presets differ in character (density, punch, EQ), not in volume. Raise makeupDb for
 // louder, lower it if a preset sounds louder than Off. See the meter in Settings.
 //
@@ -74,7 +76,7 @@ export const RADIO_PRESETS: Record<RadioPresetId, RadioPreset> = {
 			high: { threshold: -18, ratio: 1.5, attack: 0.01, release: 0.2, knee: 10 }
 		},
 		eq: { lowDb: 0.5, midDb: 0, highDb: 0.5 },
-		makeupDb: 8,
+		makeupDb: 7,
 		ceilingDb: -1
 	},
 
@@ -91,7 +93,7 @@ export const RADIO_PRESETS: Record<RadioPresetId, RadioPreset> = {
 			high: { threshold: -24, ratio: 3, attack: 0.005, release: 0.12, knee: 8 }
 		},
 		eq: { lowDb: 2, midDb: 0, highDb: 2 },
-		makeupDb: 12,
+		makeupDb: 10.5,
 		ceilingDb: -1
 	},
 
@@ -108,7 +110,7 @@ export const RADIO_PRESETS: Record<RadioPresetId, RadioPreset> = {
 			high: { threshold: -28, ratio: 5, attack: 0.003, release: 0.08, knee: 6 }
 		},
 		eq: { lowDb: 4, midDb: -1, highDb: 3.5 },
-		makeupDb: 16,
+		makeupDb: 14.5,
 		ceilingDb: -1
 	}
 };

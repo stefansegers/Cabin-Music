@@ -3,15 +3,27 @@
 //
 //            ┌──────────────────── dry (true bypass) ─────────────────────┐
 //   input ───┤                                                             ├──► output
-//            └─ agc rider → multiband → eq → makeup → limiter → trim → safety clip ── wet
+//            └─ agc rider → multiband (+ eq per band) → makeup → limiter → trim → safety clip ── wet
 //                  ▲
 //   input → K-weighting → analyser (side chain: measures loudness for the rider, not in the signal)
+//
+// The multiband is built here, NOT with Tone.MultibandCompressor/EQ3: their band split
+// (Tone.MultibandSplit) uses 12 dB/oct filters that are summed back in phase opposition. Measured
+// with all processing neutral, that cut -55 dB AT each crossover and -7…-17 dB around it (180 Hz and
+// 4 kHz): a hollow, phasey, narrow-sounding image — twice over, as EQ3 split again. This uses a
+// 4th-order Linkwitz-Riley crossover, whose bands add back up flat (the standard in broadcast
+// processors and speakers), with one Tone.Compressor per band and the EQ as a gain per band.
+//
+//   rider ─┬─ LR4 low (f1) ── allpass (f2) ── comp low ── gain low ──┐
+//          └─ LR4 high (f1) ─┬─ LR4 low (f2) ── comp mid ── gain mid ──┼─► sum
+//                            └─ LR4 high (f2) ─ comp high ─ gain high ─┘
+//   (the allpass gives the low band the same phase turn the other two get from the f2 split)
 //
 // "Off" ramps dry→1 / wet→0 and then DISCONNECTS the processing branch (and stops the rider), so
 // the signal goes straight from input to output: not through a chain with neutral settings. All
 // switches ramp (RAMP_S), so nothing clicks.
 
-import { Context, setContext, connect, MultibandCompressor, EQ3, Gain, Limiter, type Compressor } from 'tone';
+import { Context, setContext, connect, Compressor, Gain, Limiter } from 'tone';
 import { AGC_GATE_DB, AGC_TICK_MS, LIMITER, RAMP_S, type CompSettings, type RadioPreset } from './radioPresets';
 import { autoMakeupDb } from './compressorCurve';
 
@@ -24,6 +36,11 @@ type RampableParam = {
 };
 
 const dbToGain = (db: number) => Math.pow(10, db / 20);
+// Butterworth Q = 1/√2. Web Audio takes lowpass/highpass Q in dB (−3.01 dB), allpass Q linearly.
+const BUTTERWORTH_Q_LINEAR = Math.SQRT1_2;
+const BUTTERWORTH_Q_DB = 20 * Math.log10(Math.SQRT1_2);
+
+type Band = { comp: Compressor; gain: GainNode };
 
 export class RadioChain {
 	readonly input: GainNode;
@@ -35,8 +52,9 @@ export class RadioChain {
 	private sideIn: BiquadFilterNode;
 	private analyser: AnalyserNode;
 	private buf: Float32Array<ArrayBuffer>;
-	private mb: MultibandCompressor;
-	private eq: EQ3;
+	private f1: BiquadFilterNode[] = []; // every filter tuned to the low/mid crossover
+	private f2: BiquadFilterNode[] = []; // every filter tuned to the mid/high crossover
+	private bands: { low: Band; mid: Band; high: Band };
 	private makeup: Gain<'decibels'>;
 	private limiter: Limiter;
 	private limiterComp: Compressor;
@@ -82,9 +100,8 @@ export class RadioChain {
 		this.buf = new Float32Array(this.analyser.fftSize);
 		this.sideIn.connect(hp).connect(this.analyser);
 
-		this.mb = new MultibandCompressor();
-		this.eq = new EQ3();
 		this.makeup = new Gain(0, 'decibels');
+		this.bands = this.buildMultiband(raw); // feeds this.makeup, so it comes after it
 		this.limiter = new Limiter(-1);
 		// Tone.Limiter is a Compressor with Tone's default 30 dB soft knee, which makes it a gentle
 		// compressor rather than a ceiling. Its input IS that compressor: make the knee hard.
@@ -97,11 +114,12 @@ export class RadioChain {
 		// transient still overshoots its ceiling (measured: up to +0.45 dBFS). This curve is exactly
 		// linear up to the ceiling and only rounds off what gets past it, never above -0.2 dBFS.
 		this.clip = raw.createWaveShaper();
-		this.clip.oversample = '2x';
+		// No oversampling: its interpolation filter rings and itself pushed peaks back over 0 dBFS
+		// (measured +0.19). It only ever touches rare overshoots, so aliasing is not an issue.
+		this.clip.oversample = 'none';
 		this.setCeiling(-1);
 
-		connect(this.rider, this.mb); // native → Tone node (Tone resolves its real input)
-		this.mb.chain(this.eq, this.makeup, this.limiter, this.trim);
+		this.makeup.chain(this.limiter, this.trim);
 		this.trim.connect(this.clip);
 		this.clip.connect(this.wet);
 	}
@@ -165,13 +183,52 @@ export class RadioChain {
 	reductionDb(): number {
 		if (!this.preset) return 0;
 		const r = (n: number) => (Number.isFinite(n) ? -n : 0);
-		const band = Math.max(r(this.mb.low.reduction), r(this.mb.mid.reduction), r(this.mb.high.reduction));
+		const b = this.bands;
+		const band = Math.max(r(b.low.comp.reduction), r(b.mid.comp.reduction), r(b.high.comp.reduction));
 		return Math.max(0, band + r(this.limiter.reduction));
 	}
 
 	/** What the AGC rider does right now (dB; + = turning up, − = turning down). */
 	agcDb(): number {
 		return this.preset ? this.riderDb : 0;
+	}
+
+	/** LR4 crossover + one compressor and one gain per band, summed into the make-up stage. */
+	private buildMultiband(raw: BaseAudioContext): { low: Band; mid: Band; high: Band } {
+		const biquad = (type: BiquadFilterType, bank: BiquadFilterNode[]) => {
+			const f = raw.createBiquadFilter();
+			f.type = type;
+			f.Q.value = type === 'allpass' ? BUTTERWORTH_Q_LINEAR : BUTTERWORTH_Q_DB;
+			bank.push(f);
+			return f;
+		};
+		// LR4 = two identical Butterworth 2nd-order sections in series.
+		const lr4 = (type: 'lowpass' | 'highpass', bank: BiquadFilterNode[]): [BiquadFilterNode, BiquadFilterNode] => {
+			const a = biquad(type, bank);
+			const b = biquad(type, bank);
+			a.connect(b);
+			return [a, b];
+		};
+		const band = (from: AudioNode): Band => {
+			const comp = new Compressor();
+			const gain = raw.createGain();
+			connect(from, comp); // native → Tone node
+			comp.connect(gain);
+			connect(gain, this.makeup);
+			return { comp, gain };
+		};
+		const [lowIn, lowOut] = lr4('lowpass', this.f1);
+		const [restIn, restOut] = lr4('highpass', this.f1);
+		const [midIn, midOut] = lr4('lowpass', this.f2);
+		const [highIn, highOut] = lr4('highpass', this.f2);
+		// LR4 low + high at f2 sums to exactly this allpass: the low band's matching phase turn.
+		const ap = biquad('allpass', this.f2);
+		this.rider.connect(lowIn);
+		this.rider.connect(restIn);
+		lowOut.connect(ap);
+		restOut.connect(midIn);
+		restOut.connect(highIn);
+		return { low: band(ap), mid: band(midOut), high: band(highOut) };
 	}
 
 	private stopTick() {
@@ -198,18 +255,25 @@ export class RadioChain {
 			set(c.knee, s.knee);
 		};
 		const m = p.multiband;
-		comp(this.mb.low, m.low);
-		comp(this.mb.mid, m.mid);
-		comp(this.mb.high, m.high);
-		set(this.mb.lowFrequency, m.lowFrequency);
-		set(this.mb.highFrequency, m.highFrequency);
-		// EQ3 splits at the multiband's crossovers, so each EQ band can also cancel the hidden
-		// make-up gain of the matching compressor band (otherwise the multiband would tilt the tone).
-		set(this.eq.lowFrequency, m.lowFrequency);
-		set(this.eq.highFrequency, m.highFrequency);
-		set(this.eq.low, p.eq.lowDb - autoMakeupDb(m.low));
-		set(this.eq.mid, p.eq.midDb - autoMakeupDb(m.mid));
-		set(this.eq.high, p.eq.highDb - autoMakeupDb(m.high));
+		const b = this.bands;
+		comp(b.low.comp, m.low);
+		comp(b.mid.comp, m.mid);
+		comp(b.high.comp, m.high);
+		const now = this.raw.currentTime;
+		const audio = (param: AudioParam, v: number) => {
+			param.cancelScheduledValues(now);
+			if (t > 0) {
+				param.setValueAtTime(param.value, now);
+				param.linearRampToValueAtTime(v, now + t);
+			} else param.value = v;
+		};
+		for (const f of this.f1) audio(f.frequency, m.lowFrequency);
+		for (const f of this.f2) audio(f.frequency, m.highFrequency);
+		// EQ = a gain per band; it also cancels the hidden make-up gain of that band's compressor
+		// (otherwise the multiband would tilt the tone).
+		audio(b.low.gain.gain, dbToGain(p.eq.lowDb - autoMakeupDb(m.low)));
+		audio(b.mid.gain.gain, dbToGain(p.eq.midDb - autoMakeupDb(m.mid)));
+		audio(b.high.gain.gain, dbToGain(p.eq.highDb - autoMakeupDb(m.high)));
 		set(this.makeup.gain, p.makeupDb);
 		set(this.limiter.threshold, p.ceilingDb);
 		// The limiter adds a little hidden make-up too, which would push peaks above the ceiling.
