@@ -56,7 +56,7 @@ async function audioDb(env: ExtEnv, ctx: Ctx, name: string, mbid: string | null)
 		wide,
 		thumb: typeof a.strArtistThumb === 'string' && a.strArtistThumb ? a.strArtistThumb : null,
 		bioNL: a.strBiographyNL?.trim() || null,
-		bioEN: a.strBiographyEN?.trim() || null
+		bioEN: (a.strBiographyEN ?? a.strBiography)?.trim() || null // English is plain strBiography in practice
 	};
 }
 
