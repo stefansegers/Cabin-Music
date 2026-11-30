@@ -198,7 +198,9 @@
 
 		<div class="info">
 			<h1>{track?.title}</h1>
-			<p>{#if artistHref}<a class="artist" href={artistHref} onclick={collapse}>{trackArtist(track)}</a>{:else}<span class="artist">{trackArtist(track)}</span>{/if}{#if track?.parentTitle}<span class="sep">·</span>{#if albumHref}<a class="album" href={albumHref} onclick={collapse}>{track.parentTitle}</a>{:else}<span class="album">{track.parentTitle}</span>{/if}{/if}</p>
+			<!-- Title, artist and album each on their own line: nothing gets cut off by a long album name. -->
+			<p class="artist">{#if artistHref}<a href={artistHref} onclick={collapse}>{trackArtist(track)}</a>{:else}{trackArtist(track)}{/if}</p>
+			{#if track?.parentTitle}<p class="album">{#if albumHref}<a href={albumHref} onclick={collapse}>{track.parentTitle}</a>{:else}{track.parentTitle}{/if}</p>{/if}
 		</div>
 
 		<div class="seek"><Seekbar current={player.currentTime} duration={player.duration} onseek={seek} /></div>
@@ -387,7 +389,7 @@
 	/* As big as the screen allows (up to ~560 px, whatever the display size): the screen height minus
 	   what sits above and below it (title, seekbar, controls, padding). */
 	.art {
-		width: max(10rem, min(100%, calc(100vh - 34rem), 560px));
+		width: max(10rem, min(100%, calc(100vh - 35.5rem), 560px));
 		flex: 0 0 auto;
 		aspect-ratio: 1;
 		border-radius: 1.125rem;
@@ -406,21 +408,22 @@
 	}
 	.info p {
 		margin: 0.4rem 0 0;
-		color: var(--text-dim);
 		font-size: clamp(1rem, 2vw, 1.3rem);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.info a {
+		color: inherit;
 		text-decoration: none;
 	}
 	.info .artist {
 		color: var(--text);
 	}
 	.info .album {
+		margin-top: 0.2rem;
 		color: var(--text-dim);
-	}
-	.info .sep {
-		margin: 0 0.55rem;
-		color: var(--text-dim);
+		font-size: clamp(0.9rem, 1.6vw, 1.1rem);
 	}
 	.seek {
 		width: min(40rem, 92vw);
@@ -718,7 +721,7 @@
 			right: 1rem;
 		}
 		.art {
-			width: max(10rem, min(100%, calc(100dvh - 32rem), 560px));
+			width: max(10rem, min(100%, calc(100dvh - 33.5rem), 560px));
 			border-radius: 0.875rem;
 		}
 		.info h1 {
@@ -726,6 +729,9 @@
 		}
 		.info p {
 			font-size: 1rem;
+		}
+		.info .album {
+			font-size: 0.9rem;
 		}
 		.seek,
 		.skips {
