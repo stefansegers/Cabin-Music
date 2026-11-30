@@ -12,6 +12,7 @@
 	import { getMetadata } from '$lib/plex/library';
 	import { serverFetch } from '$lib/plex/media';
 	import Art from '$lib/components/Art.svelte';
+	import { coverOf } from '$lib/plex/cover';
 	import Icon from '$lib/components/Icon.svelte';
 	import type { Metadata } from '$lib/plex/types';
 	import ArtistHero from './ArtistHero.svelte';
@@ -92,7 +93,8 @@
 	});
 
 	const upNext = $derived(player.queue.slice(player.index + 1, player.index + 41).map((t, n) => ({ t, i: player.index + 1 + n })));
-	const coverThumb = $derived(track?.parentThumb ?? track?.thumb ?? null);
+	// The album (fetched below for year/label) also covers tracks that arrive without any cover field.
+	const coverThumb = $derived(coverOf(track) ?? album?.thumb ?? null);
 	const queueLeft = $derived(Math.max(0, player.queue.length - player.index - 1));
 	// The panel shows the next few songs so the photo stays visible; "Alle tonen" opens it up.
 	const QUEUE_PEEK = 5;
@@ -241,7 +243,7 @@
 								{#each queueShown as { t, i } (t.ratingKey + ':' + i)}
 									<li>
 										<button class="row" onclick={() => jumpTo(i)}>
-											<span class="cov"><Art thumb={t.parentThumb ?? t.thumb} w={72} /></span>
+											<span class="cov"><Art thumb={coverOf(t)} w={72} /></span>
 											<span class="tt">
 												<span class="title">{t.title}</span>
 												<span class="sub2">{trackArtist(t)}</span>

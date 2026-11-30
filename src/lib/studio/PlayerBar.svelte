@@ -7,6 +7,7 @@
 	import { RADIO_PRESETS } from '$lib/audio/radioPresets';
 	import { trackArtist, trackArtistHref } from '$lib/plex/artist';
 	import Art from '$lib/components/Art.svelte';
+	import { coverOf } from '$lib/plex/cover';
 	import Icon from '$lib/components/Icon.svelte';
 	import Seekbar from '$lib/components/Seekbar.svelte';
 
@@ -26,7 +27,7 @@
 				aria-label="Nu aan het spelen"
 				aria-current={page.url.pathname === '/nu' ? 'page' : undefined}
 			>
-				<Art thumb={track.parentThumb ?? track.thumb} w={112} />
+				<Art thumb={coverOf(track)} w={112} />
 			</a>
 			<div class="txt">
 				<a class="title" href="/nu">{track.title}</a>

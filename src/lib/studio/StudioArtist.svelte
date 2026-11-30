@@ -7,6 +7,7 @@
 	import { radioGesture } from '$lib/stores/radio.svelte';
 	import { studioPrefs } from '$lib/stores/studioPrefs.svelte';
 	import Art from '$lib/components/Art.svelte';
+	import { coverOf } from '$lib/plex/cover';
 	import Icon from '$lib/components/Icon.svelte';
 	import ArtistHero from './ArtistHero.svelte';
 	import Sources from './Sources.svelte';
@@ -161,7 +162,7 @@
 	<p class="err">{error}</p>
 {:else if a && info}
 	<article class="artist">
-		<ArtistHero {info} fallbackSquare={albums[0]?.thumb ?? popular[0]?.parentThumb ?? null}>
+		<ArtistHero {info} fallbackSquare={albums[0]?.thumb ?? coverOf(popular[0])}>
 			{#if info.avatar}
 				<div class="avatar"><StudioImg src={info.avatar} w={336} /></div>
 			{/if}
@@ -194,7 +195,7 @@
 									<li>
 										<button class="row" class:now={nowKey === t.ratingKey} onclick={() => playPopular(i)}>
 											<span class="n">{i + 1}</span>
-											<span class="cov"><Art thumb={t.parentThumb ?? t.thumb} w={88} /></span>
+											<span class="cov"><Art thumb={coverOf(t)} w={88} /></span>
 											<span class="tt">
 												<span class="title">{t.title}</span>
 												{#if t.parentTitle}<span class="sub">{t.parentTitle}</span>{/if}
