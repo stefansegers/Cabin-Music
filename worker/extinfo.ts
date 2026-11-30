@@ -91,6 +91,7 @@ export async function handleExtStore(request: Request, env: ExtEnv): Promise<Res
 		const cur = await readBucket(env, b);
 		await env.CABIN_KV.put(b, JSON.stringify({ ...cur, ...add }));
 	}
+	if (n) await env.CABIN_KV.put('ext:gen', String(Date.now())); // retire older edge-cached answers
 	return new Response(JSON.stringify({ ok: true, stored: n, buckets: byBucket.size }), {
 		headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }
 	});
@@ -123,10 +124,14 @@ async function getJson(url: string): Promise<any> {
 }
 
 /** Per request: did a source fail (rate limit, outage)? Then the answer must not be cached. */
-type Ctx = { failed: boolean; why: string[] };
+/** failed: a core source (TheAudioDB/Deezer) failed → don't cache, the bulk run retries.
+ *  shaky: only Discogs failed — from Cloudflare's shared egress it is often rate-limited per IP
+ *  (60/min shared with everyone), so that alone must not block caching: cache for a day instead. */
+type Ctx = { failed: boolean; shaky?: boolean; why: string[] };
 const soft = (ctx: Ctx, src = '') => (e?: unknown) => {
-	ctx.failed = true;
-	ctx.why.push(`${src}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 120));
+	if (src === 'Discogs') ctx.shaky = true;
+	else ctx.failed = true;
+	ctx.why.push(`${src}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200));
 	return null;
 };
 
@@ -181,7 +186,14 @@ async function discogs(env: ExtEnv, ctx: Ctx, name: string): Promise<ExtArtist['
 	const headers = { Authorization: `Discogs token=${token}`, 'User-Agent': 'Teslaplex/1.0', Accept: 'application/json' };
 	const get = async (url: string) => {
 		const res = await fetch(url, { headers });
-		if (!res.ok) throw new Error(`HTTP ${res.status}`);
+		if (!res.ok) {
+			// Discogs says whose limit it is: per token (x-discogs-ratelimit*) or a block upstream.
+			const h = res.headers;
+			const lim = h.get('x-discogs-ratelimit');
+			const left = h.get('x-discogs-ratelimit-remaining');
+			const body = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 60);
+			throw new Error(`HTTP ${res.status} limit=${lim ?? '-'} left=${left ?? '-'} server=${h.get('server') ?? '-'} ${body}`);
+		}
 		return res.json() as Promise<any>;
 	};
 	const d = await get(
@@ -211,8 +223,13 @@ export async function handleExtArtist(request: Request, env: ExtEnv, url: URL): 
 	const mbid = /^[0-9a-f-]{36}$/i.test(mbidRaw) ? mbidRaw.toLowerCase() : null;
 	if (!name && !mbid) return new Response('missing name', { status: 400 });
 
-	// Cache per normalized query (the request URL itself may differ in casing/order).
-	const cacheKey = new Request(`https://ext-cache.invalid/artist/v3?n=${encodeURIComponent(norm(name))}&m=${mbid ?? ''}`);
+	// Cache per normalized query (the request URL itself may differ in casing/order). The store's
+	// generation is part of the key: every bulk-run flush bumps it, so older edge-cached answers
+	// (e.g. without Discogs) stop hiding what the run just stored.
+	const gen = env.CABIN_KV ? ((await env.CABIN_KV.get('ext:gen', { cacheTtl: 60 }).catch(() => null)) ?? '0') : '0';
+	const cacheKey = new Request(
+		`https://ext-cache.invalid/artist/v3?g=${encodeURIComponent(gen)}&n=${encodeURIComponent(norm(name))}&m=${mbid ?? ''}`
+	);
 	const cache = (caches as unknown as { default: Cache }).default;
 	const cached = await cache.match(cacheKey);
 	if (cached) return cached;
@@ -258,7 +275,7 @@ export async function handleExtArtist(request: Request, env: ExtEnv, url: URL): 
 	const res = new Response(body, {
 		headers: {
 			'content-type': 'application/json',
-			'cache-control': ctx.failed ? 'no-store' : `public, max-age=${hit ? HIT_TTL : MISS_TTL}`
+			'cache-control': ctx.failed ? 'no-store' : `public, max-age=${hit && !ctx.shaky ? HIT_TTL : MISS_TTL}`
 		}
 	});
 	if (!ctx.failed) await cache.put(cacheKey, res.clone());
