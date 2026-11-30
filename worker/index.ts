@@ -44,7 +44,7 @@ interface Env {
 // asks plex.tv who that is, and keys the document by account id — so everyone who shares the server
 // keeps their own pins. Only with the passphrase gate ON: without it the route is disabled and the
 // SPA falls back to browser storage.
-const STATE_NAMES = new Set(['pins']);
+const STATE_NAMES = new Set(['pins', 'home']); // home = Home row order/visibility
 const STATE_MAX_BYTES = 64 * 1024;
 const ACCOUNT_TTL_MS = 10 * 60 * 1000;
 const accountCache = new Map<string, { id: string; exp: number }>();

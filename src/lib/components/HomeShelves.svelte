@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { homeOrder, homeShown } from '$lib/stores/homeLayout.svelte';
 	// Top of Home: "Pinned" (one-tap folders/genres/playlists/albums) and "Continue listening"
 	// (long tracks stopped part-way, across ALL music libraries — mixes usually live in their own).
 	import { goto } from '$app/navigation';
@@ -213,8 +214,8 @@
 	}
 </script>
 
-{#if pins.items.length}
-	<section class="shelf">
+{#if homeShown('pinned') && pins.items.length}
+	<section class="shelf" style="order: {homeOrder('pinned')}">
 		<h2>Pinned</h2>
 		<div class="row">
 			{#each pins.items as p (p.id)}
@@ -234,8 +235,8 @@
 	</section>
 {/if}
 
-{#if dailyMixes.length}
-	<section class="shelf">
+{#if homeShown('dailyMixes') && dailyMixes.length}
+	<section class="shelf" style="order: {homeOrder('dailyMixes')}">
 		<h2>Made for {firstName}</h2>
 		<div class="row">
 			{#each dailyMixes as m (m.id)}
@@ -252,8 +253,8 @@
 	</section>
 {/if}
 
-{#if shownDecades.length}
-	<section class="shelf">
+{#if homeShown('decades') && shownDecades.length}
+	<section class="shelf" style="order: {homeOrder('decades')}">
 		<h2>Decades</h2>
 		<div class="row">
 			{#each shownDecades as d (d.id)}
@@ -270,8 +271,8 @@
 	</section>
 {/if}
 
-{#if mixes.length}
-	<section class="shelf">
+{#if homeShown('mixesLive') && mixes.length}
+	<section class="shelf" style="order: {homeOrder('mixesLive')}">
 		<h2>
 			<a class="more" href="/mixes">Mixes & live <Icon name="chevron-right" size={20} /></a>
 		</h2>
@@ -293,8 +294,8 @@
 	</section>
 {/if}
 
-{#if continuing.length}
-	<section class="shelf">
+{#if homeShown('continue') && continuing.length}
+	<section class="shelf" style="order: {homeOrder('continue')}">
 		<h2>Continue listening</h2>
 		<div class="row">
 			{#each continuing as t (t.ratingKey)}

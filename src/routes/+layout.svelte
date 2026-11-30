@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { loadPins } from '$lib/stores/pins.svelte';
+	import { loadHomeLayout } from '$lib/stores/homeLayout.svelte';
 	import '../app.css';
 	import { onMount } from 'svelte';
 	import DebugPanel from '$lib/components/DebugPanel.svelte';
@@ -53,6 +54,7 @@
 		if (session.status === 'connected' && session.token && pinsLoadedFor !== session.token) {
 			pinsLoadedFor = session.token;
 			void loadPins();
+			void loadHomeLayout();
 		}
 	});
 </script>

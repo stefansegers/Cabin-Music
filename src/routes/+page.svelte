@@ -18,6 +18,7 @@
 	import { withoutMixes, releaseTracks } from '$lib/plex/mixes.svelte';
 	import HubRow from '$lib/components/HubRow.svelte';
 	import HomeShelves from '$lib/components/HomeShelves.svelte';
+	import { homeOrder, homeShown, type HomeRowId } from '$lib/stores/homeLayout.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import type { Hub, Metadata } from '$lib/plex/types';
 
@@ -82,6 +83,11 @@
 		playlists: 4,
 		other: 6
 	};
+
+	/** Which Home-layout row this is (Settings → Home-indeling). */
+	function rowId(row: Row): HomeRowId {
+		return row.key === 'loved' ? 'loved' : ((row.kind ?? 'other') as HomeRowId);
+	}
 
 	function labelFor(kind: Kind, h: Hub, sectionTitle: string): string {
 		switch (kind) {
@@ -330,24 +336,35 @@
 		<p class="dim">Your server didn't return any home rows for this library yet.</p>
 	{:else}
 		{#each rows as row (row.key)}
-			{#if row.tiles?.length}
-				<TileRow title={row.title} href={row.href} tiles={row.tiles} />
-			{:else}
-			<HubRow
-				title={row.title}
-				items={row.items}
-				variant={row.variant}
-				tileSize={row.tileSize}
-				subtitleFor={row.subtitleFor}
-				onItem={row.onItem}
-			/>
+			{@const rid = rowId(row)}
+			{#if homeShown(rid)}
+				<div style="order: {homeOrder(rid)}">
+					{#if row.tiles?.length}
+						<TileRow title={row.title} href={row.href} tiles={row.tiles} />
+					{:else}
+						<HubRow
+							title={row.title}
+							items={row.items}
+							variant={row.variant}
+							tileSize={row.tileSize}
+							subtitleFor={row.subtitleFor}
+							onItem={row.onItem}
+						/>
+					{/if}
+				</div>
 			{/if}
 		{/each}
 	{/if}
 </section>
 
 <style>
+	/* One column for every row, so Settings → Home-indeling can order rows from both sources. */
+	.home {
+		display: flex;
+		flex-direction: column;
+	}
 	.home-head {
+		order: -1;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;

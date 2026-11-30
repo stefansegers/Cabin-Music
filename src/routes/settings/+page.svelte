@@ -43,6 +43,7 @@
 	import { look } from '$lib/stores/look.svelte';
 	import LookSettings from '$lib/studio/LookSettings.svelte';
 	import StudioSettings from '$lib/studio/StudioSettings.svelte';
+	import HomeLayoutSettings from '$lib/components/HomeLayoutSettings.svelte';
 
 	const studio = $derived(look.resolved === 'studio');
 
@@ -113,6 +114,8 @@
 			{/each}
 		</div>
 	</div>
+
+	<HomeLayoutSettings />
 
 	{#if !studio}
 	<div class="group">
