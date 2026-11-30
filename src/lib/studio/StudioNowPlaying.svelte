@@ -92,9 +92,10 @@
 	});
 
 	const upNext = $derived(player.queue.slice(player.index + 1, player.index + 41).map((t, n) => ({ t, i: player.index + 1 + n })));
+	const coverThumb = $derived(track?.parentThumb ?? track?.thumb ?? null);
 	const queueLeft = $derived(Math.max(0, player.queue.length - player.index - 1));
 	// The panel shows the next few songs so the photo stays visible; "Alle tonen" opens it up.
-	const QUEUE_PEEK = 4;
+	const QUEUE_PEEK = 3;
 	let queueAll = $state(false);
 	const queueShown = $derived(queueAll ? upNext : upNext.slice(0, QUEUE_PEEK));
 	const facts = $derived.by((): Fact[] => {
@@ -152,93 +153,100 @@
 	</div>
 {:else}
 	<article class="np">
-		<div class="stage" class:withq={studioPrefs.showQueue}>
+		<div class="stage">
 			<button class="close" onclick={close} aria-label="Sluiten (Esc)" title="Sluiten (Esc)">
 				<Icon name="x" size={22} />
 			</button>
-			<ArtistHero {info} fill fallbackSquare={track.parentThumb ?? track.thumb}>
-				<div class="cover"><Art thumb={track.parentThumb ?? track.thumb} w={560} /></div>
-				<div class="txt">
-					<p class="kicker">Nu aan het spelen</p>
-					<h1>{track.title}</h1>
-					{#if track.parentTitle}
+			<ArtistHero {info} fill fallbackSquare={coverThumb}>
+				<!-- Title across the full width; below it one row: cover · details + controls · up next. -->
+				<div class="np-grid" class:nocover={!coverThumb}>
+					<div class="head">
+						<p class="kicker">Nu aan het spelen</p>
+						<h1>{track.title}</h1>
+					</div>
+					{#if coverThumb}
+						<div class="cover"><Art thumb={coverThumb} w={480} /></div>
+					{/if}
+					<div class="meta">
+						{#if track.parentTitle}
+							<p class="line">
+								<span class="lead">Van</span>
+								{#if track.parentRatingKey}
+									<a href={`/album/${track.parentRatingKey}`}>{track.parentTitle}</a>
+								{:else}
+									<span>{track.parentTitle}</span>
+								{/if}
+							</p>
+						{/if}
 						<p class="line">
-							<span class="lead">Van</span>
-							{#if track.parentRatingKey}
-								<a href={`/album/${track.parentRatingKey}`}>{track.parentTitle}</a>
+							<span class="lead">Uitgevoerd door</span>
+							{#if artistKey}
+								<a href={`/artist/${artistKey}`}>{artistName}</a>
 							{:else}
-								<span>{track.parentTitle}</span>
+								<span>{artistName}</span>
 							{/if}
 						</p>
-					{/if}
-					<p class="line">
-						<span class="lead">Uitgevoerd door</span>
-						{#if artistKey}
-							<a href={`/artist/${artistKey}`}>{artistName}</a>
-						{:else}
-							<span>{artistName}</span>
-						{/if}
-					</p>
-					{#if albumLine}<p class="sub">{albumLine}</p>{/if}
-					<div class="transport">
-						<button class="ctl" onclick={prev} aria-label="Vorige"><Icon name="prev" size={22} /></button>
-						<button class="playbtn" onclick={play} aria-label={player.playing ? 'Pauze' : 'Afspelen'}>
-							<Icon name={player.playing ? 'pause' : 'play'} size={26} />
-						</button>
-						<button class="ctl" onclick={() => next()} aria-label="Volgende"><Icon name="next" size={22} /></button>
-						<span class="gap"></span>
-						<button class="btn line" onclick={songRadio} disabled={radioBusy}>
-							<Icon name="radio" size={18} /> Songradio
-						</button>
-						{#if artistKey}
-							<a class="btn line" href={`/artist/${artistKey}`}><Icon name="artist" size={18} /> Artiest</a>
-						{/if}
-						{#if !studioPrefs.showQueue}
-							<button class="btn line" aria-pressed="false" onclick={() => setInfo('showQueue', true)}>
-								<Icon name="queue" size={18} /> Wachtrij
+						{#if albumLine}<p class="sub">{albumLine}</p>{/if}
+						<div class="transport">
+							<button class="ctl" onclick={prev} aria-label="Vorige"><Icon name="prev" size={22} /></button>
+							<button class="playbtn" onclick={play} aria-label={player.playing ? 'Pauze' : 'Afspelen'}>
+								<Icon name={player.playing ? 'pause' : 'play'} size={26} />
 							</button>
-						{/if}
+							<button class="ctl" onclick={() => next()} aria-label="Volgende"><Icon name="next" size={22} /></button>
+							<span class="gap"></span>
+							<button class="btn line" onclick={songRadio} disabled={radioBusy}>
+								<Icon name="radio" size={18} /> Songradio
+							</button>
+							{#if artistKey}
+								<a class="btn line" href={`/artist/${artistKey}`}><Icon name="artist" size={18} /> Artiest</a>
+							{/if}
+							{#if !studioPrefs.showQueue}
+								<button class="btn line" aria-pressed="false" onclick={() => setInfo('showQueue', true)}>
+									<Icon name="queue" size={18} /> Wachtrij
+								</button>
+							{/if}
+						</div>
+						<div class="seek">
+							<Seekbar current={player.currentTime} duration={player.duration} onseek={seek} />
+						</div>
 					</div>
-					<div class="seek">
-						<Seekbar current={player.currentTime} duration={player.duration} onseek={seek} />
-					</div>
+					{#if studioPrefs.showQueue}
+						<aside class="queue" class:all={queueAll} aria-label="Wachtrij">
+							<header class="qhead">
+								<h2>Hierna</h2>
+								{#if upNext.length > QUEUE_PEEK}
+									<button class="count more" onclick={() => (queueAll = !queueAll)} aria-expanded={queueAll}>
+										{queueAll ? 'Minder' : `Alle ${queueLeft}`}
+									</button>
+								{:else}
+									<span class="count">{queueLeft ? `${queueLeft} nummer${queueLeft === 1 ? '' : 's'}` : ''}</span>
+								{/if}
+								<button class="qclose" onclick={() => setInfo('showQueue', false)} aria-label="Wachtrij sluiten">
+									<Icon name="x" size={18} />
+								</button>
+							</header>
+							{#if upNext.length}
+								<ol>
+									{#each queueShown as { t, i } (t.ratingKey + ':' + i)}
+										<li>
+											<button class="row" onclick={() => jumpTo(i)}>
+												<span class="cov"><Art thumb={t.parentThumb ?? t.thumb} w={72} /></span>
+												<span class="tt">
+													<span class="title">{t.title}</span>
+													<span class="sub2">{trackArtist(t)}</span>
+												</span>
+												<span class="dur">{fmtMs(t.duration)}</span>
+											</button>
+										</li>
+									{/each}
+								</ol>
+							{:else}
+								<p class="muted">Niets meer in de wachtrij. Start Songradio om door te blijven spelen.</p>
+							{/if}
+						</aside>
+					{/if}
 				</div>
 			</ArtistHero>
-
-			{#if studioPrefs.showQueue}
-				<aside class="queue" class:all={queueAll} aria-label="Wachtrij">
-					<header class="qhead">
-						<h2>Hierna</h2>
-						<span class="count">{queueLeft ? `${queueLeft} nummer${queueLeft === 1 ? '' : 's'}` : ''}</span>
-						<button class="qclose" onclick={() => setInfo('showQueue', false)} aria-label="Wachtrij sluiten">
-							<Icon name="x" size={18} />
-						</button>
-					</header>
-					{#if upNext.length}
-						<ol>
-							{#each queueShown as { t, i } (t.ratingKey + ':' + i)}
-								<li>
-									<button class="row" onclick={() => jumpTo(i)}>
-										<span class="cov"><Art thumb={t.parentThumb ?? t.thumb} w={72} /></span>
-										<span class="tt">
-											<span class="title">{t.title}</span>
-											<span class="sub2">{trackArtist(t)}</span>
-										</span>
-										<span class="dur">{fmtMs(t.duration)}</span>
-									</button>
-								</li>
-							{/each}
-						</ol>
-						{#if upNext.length > QUEUE_PEEK}
-							<button class="qmore" onclick={() => (queueAll = !queueAll)} aria-expanded={queueAll}>
-								{queueAll ? 'Minder tonen' : `Alle ${queueLeft} tonen`}
-							</button>
-						{/if}
-					{:else}
-						<p class="muted">Niets meer in de wachtrij. Start Songradio om door te blijven spelen.</p>
-					{/if}
-				</aside>
-			{/if}
 		</div>
 
 		{#if showBio || facts.length}
@@ -281,20 +289,43 @@
 		height: calc(100dvh - 82px);
 		height: 100cqh;
 	}
-	.stage.withq :global(.hero .body) {
-		padding-right: 368px;
+	.np-grid {
+		position: relative;
+		flex: 1 1 auto;
+		align-self: stretch;
+		width: 100%;
+		min-width: 0;
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-areas:
+			'head head head'
+			'cover meta queue';
+		align-items: end;
+		column-gap: 28px;
+		row-gap: 20px;
+	}
+	.np-grid.nocover {
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-areas:
+			'head head'
+			'meta queue';
+	}
+	.head {
+		grid-area: head;
+		min-width: 0;
+	}
+	.meta {
+		grid-area: meta;
+		min-width: 0;
 	}
 	.cover {
-		flex: 0 0 auto;
-		width: 240px;
+		grid-area: cover;
+		width: 208px;
 		aspect-ratio: 1;
 		border-radius: 6px;
 		overflow: hidden;
 		background: var(--st-ph-1);
 		box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-	}
-	.txt {
-		min-width: 0;
 	}
 	.kicker {
 		margin: 0;
@@ -305,17 +336,18 @@
 		text-transform: uppercase;
 	}
 	h1 {
-		margin: 6px 0 10px;
+		margin: 6px 0 0;
+		max-width: 22ch;
 		font-family: var(--st-font-head);
 		font-weight: 700;
-		font-size: clamp(34px, 4.6vw, 64px);
+		font-size: clamp(34px, 4.6vw, 68px);
 		line-height: 1.02;
 		letter-spacing: -0.03em;
 		overflow-wrap: anywhere;
 		text-shadow: 0 2px 24px rgba(0, 0, 0, 0.4);
 	}
 	.line {
-		margin: 2px 0 0;
+		margin: 0 0 2px;
 		font-size: 17px;
 		font-weight: 600;
 	}
@@ -422,12 +454,10 @@
 
 	/* Up next: a compact glass panel over the right of the photo. */
 	.queue {
-		position: absolute;
-		/* Bottom-right, level with the song: the top of the photo (usually the face) stays free. */
-		right: 24px;
-		bottom: 32px;
+		position: relative;
+		/* In the row with cover and controls, bottoms aligned: the title above keeps the full width. */
+		grid-area: queue;
 		width: 320px;
-		max-height: calc(100% - 64px); /* expanded: grows up to the top, then scrolls */
 		display: flex;
 		flex-direction: column;
 		background: rgba(11, 12, 15, 0.62);
@@ -440,8 +470,8 @@
 	.qhead {
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		padding: 10px 8px 6px 16px;
+		gap: 6px;
+		padding: 4px 4px 0 16px;
 	}
 	.qhead h2 {
 		margin: 0;
@@ -451,6 +481,20 @@
 		flex: 1 1 auto;
 		color: var(--st-text-3);
 		font-size: 12px;
+		text-align: left;
+	}
+	.count.more {
+		flex: 0 0 auto;
+		margin-left: auto;
+		min-height: 36px;
+		padding: 0 12px;
+		border-radius: 999px;
+		color: var(--st-text-2);
+		font-weight: 600;
+	}
+	.count.more:hover {
+		color: var(--st-text);
+		background: rgba(255, 255, 255, 0.08);
 	}
 	.qclose {
 		width: 44px;
@@ -472,17 +516,13 @@
 		flex: 1 1 auto;
 		scrollbar-width: thin;
 	}
-	.qmore {
-		min-height: 44px;
-		margin: 0 6px 6px;
-		border-radius: 6px;
-		color: var(--st-text-2);
-		font-size: 13px;
-		font-weight: 600;
-	}
-	.qmore:hover {
-		color: var(--st-text);
-		background: rgba(255, 255, 255, 0.06);
+	/* Expanded: grows upward over the photo (bottom stays put), scrolls when long. */
+	.queue.all {
+		position: absolute;
+		right: 0;
+		bottom: 0;
+		z-index: 2;
+		max-height: calc(100cqh - 120px);
 	}
 	.queue .muted {
 		padding: 0 16px;
@@ -616,17 +656,26 @@
 			height: auto;
 		}
 		.stage :global(.hero.fill) {
-			height: 72vh;
+			height: auto;
+			min-height: 72vh;
+			padding-top: 80px;
 		}
-		.stage.withq :global(.hero .body) {
-			padding-right: 40px;
+		.np-grid {
+			grid-template-columns: auto minmax(0, 1fr);
+			grid-template-areas:
+				'head head'
+				'cover meta'
+				'queue queue';
+		}
+		.np-grid.nocover {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-areas: 'head' 'meta' 'queue';
 		}
 		.queue,
 		.queue.all {
 			position: static;
 			width: auto;
 			max-height: 420px;
-			margin: 16px 20px 0;
 		}
 		.about-cols {
 			grid-template-columns: minmax(0, 1fr);
@@ -638,9 +687,6 @@
 		}
 		.about {
 			padding: 32px 20px 0;
-		}
-		.stage.withq :global(.hero .body) {
-			padding-right: 20px;
 		}
 	}
 </style>

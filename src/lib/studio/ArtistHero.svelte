@@ -47,6 +47,7 @@
 		display: flex;
 		align-items: flex-end;
 		overflow: hidden;
+		overflow: clip; /* not even scrollable by focus/scrollIntoView (the blurred layer overhangs) */
 		min-height: 360px;
 	}
 	.hero.wide {
