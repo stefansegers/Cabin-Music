@@ -66,6 +66,13 @@
 		<circle cx="15.5" cy="14" r="2.7" />
 		<line x1="6" y1="12.2" x2="10.5" y2="12.2" />
 		<line x1="6" y1="15.4" x2="9" y2="15.4" />
+	{:else if name === 'loud'}
+		<!-- Radio-modus: level bars squeezed under a ceiling line -->
+		<line x1="3" y1="4" x2="21" y2="4" />
+		<line x1="6" y1="20" x2="6" y2="8" />
+		<line x1="10" y1="20" x2="10" y2="7" />
+		<line x1="14" y1="20" x2="14" y2="7.5" />
+		<line x1="18" y1="20" x2="18" y2="8" />
 	{:else if name === 'queue'}
 		<line x1="4" y1="7" x2="20" y2="7" />
 		<line x1="4" y1="12" x2="20" y2="12" />

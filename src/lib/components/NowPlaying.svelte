@@ -21,6 +21,8 @@
 	import { artUrl } from '$lib/plex/media';
 	import { isLoved, toggleLove } from '$lib/stores/ratings.svelte';
 	import { scale } from '$lib/stores/scale.svelte';
+	import { radio, toggleRadio } from '$lib/stores/radio.svelte';
+	import { RADIO_PRESETS } from '$lib/audio/radioPresets';
 
 	let showQueue = $state(false);
 
@@ -203,6 +205,16 @@
 		<div class="seek"><Seekbar current={player.currentTime} duration={player.duration} onseek={seek} /></div>
 		<div class="skips">
 			<button class="skip" onclick={() => skipBy(-30)} aria-label="Back 30 seconds"><Icon name="back30" size={40} /></button>
+			<button
+				class="fx"
+				class:on={radio.on}
+				class:na={radio.status === 'unavailable'}
+				onclick={toggleRadio}
+				aria-pressed={radio.on}
+				aria-label="Radio-modus"
+			>
+				<Icon name="loud" size={26} /><span>{radio.on ? RADIO_PRESETS[radio.preset].label : 'Radio-modus'}</span>
+			</button>
 			<button class="skip" onclick={() => skipBy(30)} aria-label="Forward 30 seconds"><Icon name="fwd30" size={40} /></button>
 		</div>
 	{/snippet}
@@ -455,6 +467,27 @@
 		height: 4.5rem;
 		border-radius: 50%;
 		color: var(--text-dim);
+	}
+	/* Radio-modus quick toggle, between ±30s: big enough to hit while driving. */
+	.fx {
+		align-self: center;
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		height: 3.5rem;
+		padding: 0 1.25rem 0 1rem;
+		border-radius: 1.75rem;
+		background: var(--surface);
+		color: var(--text-dim);
+		font-size: 1rem;
+		font-weight: 600;
+		white-space: nowrap;
+	}
+	.fx.on {
+		color: var(--accent);
+	}
+	.fx.na {
+		opacity: 0.5;
 	}
 	.skip:active {
 		color: var(--text);
