@@ -7,7 +7,9 @@
 //   npm run dev            (in another terminal)
 //   npm run check:focus    (KEEPALIVE=off shows the lapse the keep-alive prevents, and fails)
 //
-// Env: CHROME (path to a Chrome/Chromium binary), APP (dev server URL), KEEPALIVE (tone|silent|off).
+// Env: CHROME (path to a Chrome/Chromium binary), APP (dev server URL), KEEPALIVE (tone|silent|off),
+// RADIO (off|on|nocors): Radio-modus on, with the stand-in Plex sending CORS (on: the music runs
+// through Web Audio) or not (nocors: Radio-modus must fall back to plain playback).
 // It runs a real browser against no real server: the tracks are near-silent tones served from here,
 // each delayed by LATENCY ms to stand in for the car's round trip to Plex.
 import { spawn } from 'node:child_process';
@@ -19,6 +21,7 @@ import { join } from 'node:path';
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const APP = process.env.APP ?? 'http://localhost:5173';
 const MODE = process.env.KEEPALIVE ?? 'tone';
+const RADIO = process.env.RADIO ?? 'off';
 const LATENCY = 600;
 const TRACK_SECONDS = 6; // over 5 s, so Chrome treats it as music rather than a short sound effect
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -47,7 +50,9 @@ const tones = [330, 440, 550].map(tone);
 const plex = createServer((req, res) => {
 	const m = req.url.match(/^\/t(\d)\.wav/);
 	if (!m) return res.writeHead(204).end();
-	setTimeout(() => res.writeHead(200, { 'Content-Type': 'audio/wav' }).end(tones[Number(m[1])]), LATENCY);
+	const headers = { 'Content-Type': 'audio/wav' };
+	if (RADIO === 'on') headers['Access-Control-Allow-Origin'] = '*';
+	setTimeout(() => res.writeHead(200, headers).end(tones[Number(m[1])]), LATENCY);
 });
 await new Promise((r) => plex.listen(0, '127.0.0.1', r));
 const plexUrl = `http://127.0.0.1:${plex.address().port}`;
@@ -118,6 +123,9 @@ try {
 		const p = await import('/src/lib/stores/player.svelte.ts');
 		window.dbg = (await import('/src/lib/stores/debug.svelte.ts')).debug;
 		p.setKeepAlive(${JSON.stringify(MODE)});
+		const r = await import('/src/lib/stores/radio.svelte.ts');
+		window.radioState = r.radio;
+		r.setRadioOn(${JSON.stringify(RADIO !== 'off')});
 		p.playList([0, 1, 2].map((i) => ({ ratingKey: '', type: 'track', title: 'Tone ' + i,
 			duration: ${TRACK_SECONDS * 1000}, Media: [{ Part: [{ key: '/t' + i + '.wav' }] }] })), 0);
 	})()`);
@@ -139,10 +147,16 @@ try {
 	const lapses = focus.filter((f) => f.n === 0 && f.t > started && f.t < ended - 50);
 	const released = focus.some((f) => f.n === 0 && f.t >= ended - 50);
 
-	console.log(`keep-alive: ${MODE} · ${changes} tracks · load gap about ${LATENCY} ms each`);
+	console.log(`keep-alive: ${MODE} · radio-modus: ${RADIO} · ${changes} tracks · load gap about ${LATENCY} ms each`);
+	if (RADIO !== 'off') {
+		const st = await run(app, `radioState.status`);
+		const want = RADIO === 'on' ? 'active' : 'unavailable';
+		console.log(st === want ? `ok    radio-modus ${st}` : `FAIL  radio-modus ${st}, expected ${want}`);
+		if (st !== want) failed = true;
+	}
 	console.log(lapses.length ? `FAIL  audio focus dropped ${lapses.length}× between tracks` : 'ok    audio focus held across every track change');
 	console.log(released ? 'ok    audio focus released at the end of the queue' : 'FAIL  audio focus still held after the queue ended');
-	failed = lapses.length > 0 || !released;
+	failed = failed || lapses.length > 0 || !released;
 } catch (e) {
 	console.error('FAIL ', e.message);
 	failed = true;

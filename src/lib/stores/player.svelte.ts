@@ -24,6 +24,7 @@ import { getSonicallySimilar, getMetadata, getGenreTracksShuffled, getAll, TYPE 
 import { readJSON, writeJSON } from '$lib/plex/storage';
 import { STORAGE_PREFIX } from '$lib/plex/config';
 import { logEvent } from '$lib/stores/debug.svelte';
+import { bindRadio, radioCorsRetry, radioGesture } from '$lib/stores/radio.svelte';
 import {
 	prefetch,
 	takePrefetched,
@@ -366,6 +367,8 @@ function el(): HTMLAudioElement | null {
 		next(true);
 	});
 	a.addEventListener('error', onError);
+	// Radio-modus (compressor/limiter) taps this element; it sets CORS before the first src.
+	bindRadio(a, reloadForRadio);
 	audio = a;
 	setupMediaSessionHandlers();
 	registerUnloadFlush();
@@ -713,6 +716,14 @@ function onError() {
 	}
 	// An error on a paused (or just-restored) track must not start the music or walk the queue.
 	const go = player.playing;
+	// Radio-modus loads with CORS: if that was the failure, the same URL is retried without it.
+	const url = candidates[candidateIdx];
+	if (url && radioCorsRetry(a, url)) {
+		a.src = url;
+		a.load();
+		if (go) play();
+		return;
+	}
 	// A failed LAN URL means we left home (or the LAN path broke): stop preferring it for later tracks.
 	dropLocalStream(candidates[candidateIdx] ?? '');
 	// Walk the fallback chain (e.g. transcode after a failed direct play, or vice-versa).
@@ -794,8 +805,20 @@ export function play(): void {
 	const t = currentTrack();
 	// A track that failed to load while paused (say, restored before the car was online): try again.
 	if (a.error && t) return load(t, true);
+	radioGesture(); // Radio-modus: its AudioContext may only start inside a tap
 	armKeep();
 	void a.play().catch(playBlocked);
+}
+
+/** Radio-modus was switched on while the current track was loaded without CORS (so Web Audio may
+ *  not touch it): load it again at the same spot. A gapless stream or read-ahead blob is already
+ *  same-origin and needs nothing. */
+function reloadForRadio(): void {
+	const t = currentTrack();
+	const a = audio;
+	if (!t || !a || stream || isPrefetchUrl(a.src)) return;
+	logEvent(`radio-modus: reloading "${t.title}" with CORS`);
+	load(t, player.playing, player.currentTime);
 }
 
 /** Pause. Safe to call when already paused. */
