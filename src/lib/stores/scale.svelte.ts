@@ -39,8 +39,15 @@ export const scale = $state({ value: loadScale() });
 
 function apply(): void {
 	if (typeof document !== 'undefined') {
-		document.documentElement.style.fontSize = scale.value * 100 + '%';
+		// The Studio look is sized in px for desktop screens: Display size applies to the Tesla look.
+		const studio = document.documentElement.dataset.look === 'studio';
+		document.documentElement.style.fontSize = (studio ? 1 : scale.value) * 100 + '%';
 	}
+}
+
+/** Re-apply (the look changed). */
+export function applyScale(): void {
+	apply();
 }
 
 export function setScale(value: number): void {

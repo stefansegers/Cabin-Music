@@ -11,6 +11,7 @@
 	import { initTheme } from '$lib/stores/theme.svelte';
 	import { initDrive } from '$lib/stores/drive.svelte';
 	import { initScale } from '$lib/stores/scale.svelte';
+	import { look, initLook } from '$lib/stores/look.svelte';
 	import { session } from '$lib/stores/session.svelte';
 	import { gate, checkGate } from '$lib/stores/gate.svelte';
 	import { library, loadSections } from '$lib/stores/library.svelte';
@@ -23,6 +24,7 @@
 		initTheme();
 		initDrive();
 		initScale();
+		initLook();
 		// Check the optional passphrase gate first; booting waits until it's cleared (below).
 		bootCtrl = new AbortController();
 		void checkGate(bootCtrl.signal);
@@ -71,9 +73,18 @@
 {:else if !library.activeId}
 	<LibraryChooser />
 {:else}
-	<AppShell>
-		{@render children()}
-	</AppShell>
+	{#if look.resolved === 'studio'}
+		<!-- Studio is loaded on demand (its fonts only register in Studio, see studio/fonts.ts). -->
+		{#await import('$lib/studio/StudioShell.svelte') then Studio}
+			<Studio.default>
+				{@render children()}
+			</Studio.default>
+		{/await}
+	{:else}
+		<AppShell>
+			{@render children()}
+		</AppShell>
+	{/if}
 {/if}
 
 <DebugPanel />

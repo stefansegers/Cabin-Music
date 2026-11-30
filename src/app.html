@@ -25,6 +25,10 @@
 				background: #eceef2;
 				color-scheme: light;
 			}
+			:root[data-look='studio'][data-theme] {
+				background: #0b0c0f;
+				color-scheme: dark;
+			}
 		</style>
 		<script>
 			(function () {
@@ -47,6 +51,32 @@
 					if (typeof saved === 'number' && saved >= 0.5 && saved <= 1) sc = saved;
 				} catch (e) {
 					/* keep default */
+				}
+				// Look (Tesla / Studio): keep in sync with src/lib/stores/look.svelte.ts.
+				var look = 'tesla';
+				try {
+					var lq = new URLSearchParams(location.search).get('look');
+					if (lq === 'tesla' || lq === 'studio') sessionStorage.setItem('cabin.lookOverride', lq);
+					else if (lq === 'auto') sessionStorage.removeItem('cabin.lookOverride');
+					var lo = sessionStorage.getItem('cabin.lookOverride');
+					var lc = JSON.parse(localStorage.getItem('cabin.look') || '"auto"');
+					if (lo === 'tesla' || lo === 'studio') look = lo;
+					else if (lc === 'tesla' || lc === 'studio') look = lc;
+					else if (!/Tesla|QtCarBrowser/.test(ua) && window.matchMedia &&
+						window.matchMedia('(hover: hover) and (pointer: fine)').matches) look = 'studio';
+				} catch (e) {
+					/* keep tesla */
+				}
+				document.documentElement.dataset.look = look;
+				if (look === 'studio') {
+					sc = 1; // Studio is sized in px; Display size is for the Tesla look
+					try {
+						var acc = JSON.parse(localStorage.getItem('cabin.accent'));
+						if (typeof acc === 'string' && /^#[0-9a-f]{6}$/i.test(acc))
+							document.documentElement.style.setProperty('--accent', acc);
+					} catch (e) {
+						/* default accent */
+					}
 				}
 				document.documentElement.style.fontSize = sc * 100 + '%';
 				try {
