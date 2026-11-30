@@ -32,6 +32,8 @@ interface Env {
 	PINS_LEGACY_OWNER?: string;
 	/** Optional personal TheAudioDB key (secret). Without it the free test key is used. */
 	AUDIODB_KEY?: string;
+	/** Optional Discogs personal access token (secret) for dance/electronic artist info. */
+	DISCOGS_TOKEN?: string;
 }
 
 // ── Synced state (/state/<name>) ────────────────────────────────────────────────────────────────

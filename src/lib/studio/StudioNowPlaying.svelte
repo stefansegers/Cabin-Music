@@ -100,6 +100,9 @@
 	const facts = $derived.by((): Fact[] => {
 		const out: Fact[] = [];
 		if (info?.country) out.push({ label: 'Herkomst', value: info.country });
+		if (info?.realname && info.realname !== info.name) out.push({ label: 'Echte naam', value: info.realname });
+		if (info?.members.length) out.push({ label: 'Leden', value: info.members.slice(0, 4).join(', ') });
+		else if (info?.aliases.length) out.push({ label: 'Ook bekend als', value: info.aliases.slice(0, 3).join(', ') });
 		if (info?.genres.length) out.push({ label: 'Genre', value: info.genres.slice(0, 2).join(', ') });
 		if (info?.styles.length) out.push({ label: 'Stijl', value: info.styles.slice(0, 2).join(', ') });
 		const fmt = formatLabel(album?.Format?.[0]?.tag);
@@ -261,7 +264,7 @@
 					{/if}
 				</div>
 				{#if info?.sources.length}
-					<p class="source"><Sources list={info.sources} /></p>
+					<p class="source"><Sources list={info.sources} links={info.links} /></p>
 				{/if}
 			</section>
 		{/if}

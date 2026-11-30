@@ -45,6 +45,11 @@ export interface ArtistInfo {
 	credits: Credit[];
 	/** Where the about-text, facts and images come from, shown small under the About block. */
 	sources: string[];
+	/** Links per source (e.g. the Discogs artist page), for the source line. */
+	links: Record<string, string>;
+	realname: string | null;
+	aliases: string[];
+	members: string[];
 }
 
 /** Plex image transcoder only does Plex paths; other sources give absolute URLs. */
@@ -70,7 +75,11 @@ function fromPlex(m: any): ArtistInfo {
 		country: tags(m.Country)[0] ?? null,
 		similarNames: tags(m.Similar),
 		credits: [],
-		sources: m.summary || m.Country || m.Similar ? ['Plex'] : []
+		sources: m.summary || m.Country || m.Similar ? ['Plex'] : [],
+		links: {},
+		realname: null,
+		aliases: [],
+		members: []
 	};
 }
 

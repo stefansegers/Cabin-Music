@@ -1,10 +1,12 @@
 <script lang="ts">
-	// "Bron: Plex, TheAudioDB, Deezer" — outside services link back (TheAudioDB's terms ask for it).
-	let { list }: { list: string[] } = $props();
-	const URLS: Record<string, string> = {
+	// "Bron: Plex, TheAudioDB, Deezer, Discogs" — outside services link back (their terms ask for it).
+	let { list, links = {} }: { list: string[]; links?: Record<string, string> } = $props();
+	const HOME: Record<string, string> = {
 		TheAudioDB: 'https://www.theaudiodb.com',
-		Deezer: 'https://www.deezer.com'
+		Deezer: 'https://www.deezer.com',
+		Discogs: 'https://www.discogs.com'
 	};
+	const URLS = $derived({ ...HOME, ...links });
 </script>
 
 Bron:

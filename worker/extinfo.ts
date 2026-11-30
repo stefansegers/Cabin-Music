@@ -5,10 +5,14 @@
 //    by default; set a personal key with `wrangler secret put AUDIODB_KEY` (never in the repo).
 //    Looked up by MusicBrainz id when Plex has one (exact), else by exact name.
 //  - Deezer: square artist photo (1000×1000), covers far more DJs/producers. No key.
+//  - Discogs: profile text, real name, aliases, members and a photo — strong on dance/electronic.
+//    Needs a personal token: `wrangler secret put DISCOGS_TOKEN` (never in the repo). Asked only
+//    when the others left a gap (bio or photo), to stay well inside its 60 requests/minute.
 // Only the artist's name/MBID leave the Worker. Answers are edge-cached for 14 days (misses for 1).
 
 export interface ExtEnv {
 	AUDIODB_KEY?: string;
+	DISCOGS_TOKEN?: string;
 	/** Durable store for the bulk run (Settings → Artiestbeelden ophalen). */
 	CABIN_KV?: {
 		get(key: string, opts?: { cacheTtl?: number }): Promise<string | null>;
@@ -64,7 +68,20 @@ export async function handleExtStore(request: Request, env: ExtEnv): Promise<Res
 			deezer: httpsUrl(e.deezer),
 			bioNL: text(e.bioNL, 8000),
 			bioEN: text(e.bioEN, 8000),
-			sources: (Array.isArray(e.sources) ? e.sources : []).filter((x: unknown) => x === 'TheAudioDB' || x === 'Deezer')
+			sources: (Array.isArray(e.sources) ? e.sources : []).filter((x: unknown) =>
+				['TheAudioDB', 'Deezer', 'Discogs'].includes(x as string)
+			),
+			discogs:
+				e.discogs && typeof e.discogs === 'object' && httpsUrl(e.discogs.url)
+					? {
+							url: httpsUrl(e.discogs.url)!,
+							image: httpsUrl(e.discogs.image),
+							bio: text(e.discogs.bio, 8000),
+							realname: text(e.discogs.realname, 200),
+							aliases: (Array.isArray(e.discogs.aliases) ? e.discogs.aliases : []).map((x: unknown) => text(x, 120)).filter(Boolean).slice(0, 12) as string[],
+							members: (Array.isArray(e.discogs.members) ? e.discogs.members : []).map((x: unknown) => text(x, 120)).filter(Boolean).slice(0, 12) as string[]
+						}
+					: null
 		};
 		const b = bucketKey(k);
 		(byBucket.get(b) ?? byBucket.set(b, {}).get(b)!)[k] = clean;
@@ -85,6 +102,15 @@ export interface ExtArtist {
 	bioNL: string | null;
 	bioEN: string | null;
 	sources: string[];
+	/** From Discogs (all optional): */
+	discogs?: {
+		url: string;
+		image: string | null;
+		bio: string | null; // English, markup stripped
+		realname: string | null;
+		aliases: string[];
+		members: string[];
+	} | null;
 }
 
 const HIT_TTL = 14 * 86400;
@@ -137,6 +163,47 @@ async function deezer(ctx: Ctx, name: string): Promise<string | null> {
 	return pic && !pic.includes('/artist//') ? pic : null;
 }
 
+/** Discogs profile markup → plain text: [a=Name] → Name, [l=Label] → Label, [url=…]x[/url] → x. */
+function discogsText(t: string): string {
+	return t
+		.replace(/\[(?:a|l|r|m)=([^\]]+)\]/g, '$1')
+		.replace(/\[(?:a|l|r|m)\d+\]/g, '')
+		.replace(/\[url=[^\]]*\]([^[]*)\[\/url\]/g, '$1')
+		.replace(/\[\/?(?:b|i|u)\]/g, '')
+		.replace(/\r\n/g, '\n')
+		.trim();
+}
+
+async function discogs(env: ExtEnv, ctx: Ctx, name: string): Promise<ExtArtist['discogs']> {
+	const token = (env.DISCOGS_TOKEN ?? '').trim();
+	if (!token || !name) return null;
+	const headers = { Authorization: `Discogs token=${token}`, 'User-Agent': 'Teslaplex/1.0', Accept: 'application/json' };
+	const get = async (url: string) => {
+		const res = await fetch(url, { headers });
+		if (!res.ok) throw new Error(`HTTP ${res.status}`);
+		return res.json() as Promise<any>;
+	};
+	const d = await get(
+		`https://api.discogs.com/database/search?type=artist&per_page=10&q=${encodeURIComponent(name)}`
+	).catch(soft(ctx));
+	// Discogs numbers same-named artists: "Anti-Chaos (2)". Take the best-ranked exact match.
+	const hit = (d?.results ?? []).find((r: any) => norm(String(r?.title ?? '').replace(/\s*\(\d+\)$/, '')) === norm(name));
+	if (!hit?.id) return null;
+	const a = await get(`https://api.discogs.com/artists/${hit.id}`).catch(soft(ctx));
+	if (!a) return null;
+	const imgs: any[] = Array.isArray(a.images) ? a.images : [];
+	const img = imgs.find((i) => i.type === 'primary') ?? imgs[0];
+	const names = (v: unknown) => (Array.isArray(v) ? v.map((x: any) => String(x?.name ?? '').replace(/\s*\(\d+\)$/, '')).filter(Boolean) : []);
+	return {
+		url: typeof a.uri === 'string' ? a.uri : `https://www.discogs.com/artist/${hit.id}`,
+		image: typeof img?.uri === 'string' && img.uri.startsWith('https://') ? img.uri : null,
+		bio: a.profile ? discogsText(String(a.profile)) || null : null,
+		realname: a.realname ? discogsText(String(a.realname)) : null,
+		aliases: names(a.aliases).slice(0, 12),
+		members: names(a.members).slice(0, 12)
+	};
+}
+
 export async function handleExtArtist(request: Request, env: ExtEnv, url: URL): Promise<Response> {
 	const name = (url.searchParams.get('name') ?? '').trim().slice(0, 200);
 	const mbidRaw = (url.searchParams.get('mbid') ?? '').trim();
@@ -144,7 +211,7 @@ export async function handleExtArtist(request: Request, env: ExtEnv, url: URL): 
 	if (!name && !mbid) return new Response('missing name', { status: 400 });
 
 	// Cache per normalized query (the request URL itself may differ in casing/order).
-	const cacheKey = new Request(`https://ext-cache.invalid/artist/v2?n=${encodeURIComponent(norm(name))}&m=${mbid ?? ''}`);
+	const cacheKey = new Request(`https://ext-cache.invalid/artist/v3?n=${encodeURIComponent(norm(name))}&m=${mbid ?? ''}`);
 	const cache = (caches as unknown as { default: Cache }).default;
 	const cached = await cache.match(cacheKey);
 	if (cached) return cached;
@@ -167,17 +234,24 @@ export async function handleExtArtist(request: Request, env: ExtEnv, url: URL): 
 		if (!adb) adb = await audioDb(env, ctx, main, null);
 		if (!dz) dz = await deezer(ctx, main);
 	}
+	// Discogs fills the gaps (no bio, or no photo at all) — most of the dance long tail.
+	let dg: ExtArtist['discogs'] = null;
+	if (!(adb?.bioNL || adb?.bioEN) || !(adb?.thumb || dz)) {
+		dg = await discogs(env, ctx, name);
+		if (!dg && main && norm(main) !== norm(name)) dg = await discogs(env, ctx, main);
+	}
 	const out: ExtArtist = {
 		wide: adb?.wide ?? [],
-		thumb: adb?.thumb ?? dz ?? null,
+		thumb: adb?.thumb ?? dz ?? dg?.image ?? null,
 		bioNL: adb?.bioNL ?? null,
 		bioEN: adb?.bioEN ?? null,
-		sources: [...(adb ? ['TheAudioDB'] : []), ...(dz ? ['Deezer'] : [])]
+		sources: [...(adb ? ['TheAudioDB'] : []), ...(dz ? ['Deezer'] : []), ...(dg ? ['Discogs'] : [])],
+		discogs: dg
 	};
 	// Deezer's square photo is also usable as a (blurred) hero when there is no wide one.
 	if (dz && !out.thumb) out.thumb = dz;
 	const body = JSON.stringify({ ...out, deezer: dz, partial: ctx.failed });
-	const hit = out.wide.length > 0 || !!out.thumb || !!out.bioNL || !!out.bioEN;
+	const hit = out.wide.length > 0 || !!out.thumb || !!out.bioNL || !!out.bioEN || !!dg;
 	// A source that failed (e.g. TheAudioDB's 30/min limit) may know more next time: don't cache.
 	const res = new Response(body, {
 		headers: {

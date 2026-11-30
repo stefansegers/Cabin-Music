@@ -19,6 +19,14 @@ interface ExtArtist {
 	bioNL: string | null;
 	bioEN: string | null;
 	sources: string[];
+	discogs?: {
+		url: string;
+		image: string | null;
+		bio: string | null;
+		realname: string | null;
+		aliases: string[];
+		members: string[];
+	} | null;
 }
 
 const extCache = new Map<string, Promise<ExtArtist | null>>();
@@ -40,12 +48,17 @@ const extSource: InfoSource = {
 		}
 		const x = await p;
 		if (!x) return null;
+		const dg = x.discogs ?? null;
 		return {
 			heroArt: x.wide[0] ?? null,
-			avatar: x.thumb ?? x.deezer ?? null,
-			square: x.deezer ?? x.thumb ?? null,
-			// Dutch bio wins over Plex's English one; English only when there is nothing else.
-			bio: x.bioNL ?? (info.bio ? undefined : (x.bioEN ?? undefined)),
+			avatar: x.thumb ?? x.deezer ?? dg?.image ?? null,
+			square: x.deezer ?? x.thumb ?? dg?.image ?? null,
+			// Dutch bio wins over Plex's English one; then TheAudioDB's English, then Discogs' profile.
+			bio: x.bioNL ?? (info.bio ? undefined : (x.bioEN ?? dg?.bio ?? undefined)),
+			realname: dg?.realname ?? null,
+			aliases: dg?.aliases ?? [],
+			members: dg?.members ?? [],
+			links: (dg?.url ? { Discogs: dg.url } : {}) as Record<string, string>,
 			from: x.sources
 		};
 	}
@@ -68,6 +81,10 @@ export async function enrichArtist(base: ArtistInfo, signal?: AbortSignal): Prom
 			if (add.square && !info.artist.thumb) ((m.square = add.square), (used = true));
 			if (add.bio) ((m.bio = add.bio), (used = true)); // a Dutch bio, or English when Plex had none
 			if (add.credits?.length) ((m.credits = [...m.credits, ...add.credits]), (used = true));
+			if (add.realname && !m.realname) ((m.realname = add.realname), (used = true));
+			if (add.aliases?.length && !m.aliases.length) ((m.aliases = add.aliases), (used = true));
+			if (add.members?.length && !m.members.length) ((m.members = add.members), (used = true));
+			if (add.links) m.links = { ...m.links, ...add.links };
 			// Credit the outside services only when something of theirs is shown.
 			if (used && add.from?.length) m.sources = [...m.sources, ...add.from.filter((s) => !m.sources.includes(s))];
 			info = m;
