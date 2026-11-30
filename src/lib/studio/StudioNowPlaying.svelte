@@ -4,7 +4,7 @@
 	// artist only swaps the song.
 	import { player, currentTrack, toggle, jumpTo, playTrackRadio } from '$lib/stores/player.svelte';
 	import { radioGesture } from '$lib/stores/radio.svelte';
-	import { studioPrefs } from '$lib/stores/studioPrefs.svelte';
+	import { studioPrefs, setInfo } from '$lib/stores/studioPrefs.svelte';
 	import { activeSection } from '$lib/stores/library.svelte';
 	import { trackArtist, trackArtistHref } from '$lib/plex/artist';
 	import { getMetadata } from '$lib/plex/library';
@@ -88,7 +88,8 @@
 		return () => ctrl.abort();
 	});
 
-	const upNext = $derived(player.queue.slice(player.index + 1, player.index + 13).map((t, n) => ({ t, i: player.index + 1 + n })));
+	const upNext = $derived(player.queue.slice(player.index + 1, player.index + 41).map((t, n) => ({ t, i: player.index + 1 + n })));
+	const queueLeft = $derived(Math.max(0, player.queue.length - player.index - 1));
 	const facts = $derived.by((): Fact[] => {
 		const out: Fact[] = [];
 		if (info?.country) out.push({ label: 'Herkomst', value: info.country });
@@ -125,75 +126,95 @@
 	</div>
 {:else}
 	<article class="np">
-		<ArtistHero {info} fallbackSquare={track.parentThumb ?? track.thumb}>
-			<div class="cover"><Art thumb={track.parentThumb ?? track.thumb} w={480} /></div>
-			<div class="txt">
-				<p class="kicker">Nu aan het spelen</p>
-				<h1>{track.title}</h1>
-				<p class="line">
-					{#if artistKey}
-						<a href={`/artist/${artistKey}`}>{artistName}</a>
-					{:else}
-						<span>{artistName}</span>
-					{/if}
+		<div class="stage" class:withq={studioPrefs.showQueue}>
+			<ArtistHero {info} fill fallbackSquare={track.parentThumb ?? track.thumb}>
+				<div class="cover"><Art thumb={track.parentThumb ?? track.thumb} w={560} /></div>
+				<div class="txt">
+					<p class="kicker">Nu aan het spelen</p>
+					<h1>{track.title}</h1>
 					{#if track.parentTitle}
-						<span class="sep">·</span>
-						{#if track.parentRatingKey}
-							<a href={`/album/${track.parentRatingKey}`}>{track.parentTitle}</a>
+						<p class="line">
+							<span class="lead">Van</span>
+							{#if track.parentRatingKey}
+								<a href={`/album/${track.parentRatingKey}`}>{track.parentTitle}</a>
+							{:else}
+								<span>{track.parentTitle}</span>
+							{/if}
+						</p>
+					{/if}
+					<p class="line">
+						<span class="lead">Uitgevoerd door</span>
+						{#if artistKey}
+							<a href={`/artist/${artistKey}`}>{artistName}</a>
 						{:else}
-							<span>{track.parentTitle}</span>
+							<span>{artistName}</span>
 						{/if}
-					{/if}
-				</p>
-				{#if albumLine}<p class="sub">{albumLine}</p>{/if}
-				<div class="actions">
-					<button class="btn fill" onclick={play}>
-						<Icon name={player.playing ? 'pause' : 'play'} size={18} />
-						{player.playing ? 'Pauze' : 'Afspelen'}
-					</button>
-					<button class="btn line" onclick={songRadio} disabled={radioBusy}>
-						<Icon name="radio" size={18} /> Songradio
-					</button>
-					{#if artistKey}
-						<a class="btn line" href={`/artist/${artistKey}`}><Icon name="artist" size={18} /> Artiestpagina</a>
-					{/if}
-				</div>
-			</div>
-		</ArtistHero>
-
-		<div class="cols" class:single={!showBio && !facts.length}>
-			<section class="next">
-				<h2>Hierna</h2>
-				{#if upNext.length}
-					<ol>
-						{#each upNext as { t, i } (t.ratingKey + ':' + i)}
-							<li>
-								<button class="row" onclick={() => jumpTo(i)}>
-									<span class="cov"><Art thumb={t.parentThumb ?? t.thumb} w={88} /></span>
-									<span class="tt">
-										<span class="title">{t.title}</span>
-										<span class="sub2">{trackArtist(t)}</span>
-									</span>
-									<span class="dur">{fmtMs(t.duration)}</span>
-								</button>
-							</li>
-						{/each}
-					</ol>
-				{:else}
-					<p class="muted">Niets meer in de wachtrij. Start Songradio om door te blijven spelen.</p>
-				{/if}
-			</section>
-
-			{#if showBio || facts.length}
-				<section class="about">
-					<h2>Over {info?.name ?? artistName}</h2>
-					{#if showBio}
-						<p class="bio" class:open={bioOpen}>{info?.bio}</p>
-						{#if (info?.bio.length ?? 0) > 420}
-							<button class="more" onclick={() => (bioOpen = !bioOpen)} aria-expanded={bioOpen}>
-								{bioOpen ? 'Minder' : 'Lees meer'}
+					</p>
+					{#if albumLine}<p class="sub">{albumLine}</p>{/if}
+					<div class="actions">
+						<button class="btn fill" onclick={play}>
+							<Icon name={player.playing ? 'pause' : 'play'} size={18} />
+							{player.playing ? 'Pauze' : 'Afspelen'}
+						</button>
+						<button class="btn line" onclick={songRadio} disabled={radioBusy}>
+							<Icon name="radio" size={18} /> Songradio
+						</button>
+						{#if artistKey}
+							<a class="btn line" href={`/artist/${artistKey}`}><Icon name="artist" size={18} /> Artiest</a>
+						{/if}
+						{#if !studioPrefs.showQueue}
+							<button class="btn line" aria-pressed="false" onclick={() => setInfo('showQueue', true)}>
+								<Icon name="queue" size={18} /> Wachtrij
 							</button>
 						{/if}
+					</div>
+				</div>
+			</ArtistHero>
+
+			{#if studioPrefs.showQueue}
+				<aside class="queue" aria-label="Wachtrij">
+					<header class="qhead">
+						<h2>Hierna</h2>
+						<span class="count">{queueLeft ? `${queueLeft} nummer${queueLeft === 1 ? '' : 's'}` : ''}</span>
+						<button class="qclose" onclick={() => setInfo('showQueue', false)} aria-label="Wachtrij sluiten">
+							<Icon name="x" size={18} />
+						</button>
+					</header>
+					{#if upNext.length}
+						<ol>
+							{#each upNext as { t, i } (t.ratingKey + ':' + i)}
+								<li>
+									<button class="row" onclick={() => jumpTo(i)}>
+										<span class="cov"><Art thumb={t.parentThumb ?? t.thumb} w={72} /></span>
+										<span class="tt">
+											<span class="title">{t.title}</span>
+											<span class="sub2">{trackArtist(t)}</span>
+										</span>
+										<span class="dur">{fmtMs(t.duration)}</span>
+									</button>
+								</li>
+							{/each}
+						</ol>
+					{:else}
+						<p class="muted">Niets meer in de wachtrij. Start Songradio om door te blijven spelen.</p>
+					{/if}
+				</aside>
+			{/if}
+		</div>
+
+		{#if showBio || facts.length}
+			<section class="about">
+				<h2>Over {info?.name ?? artistName}</h2>
+				<div class="about-cols">
+					{#if showBio}
+						<div>
+							<p class="bio" class:open={bioOpen}>{info?.bio}</p>
+							{#if (info?.bio.length ?? 0) > 420}
+								<button class="more" onclick={() => (bioOpen = !bioOpen)} aria-expanded={bioOpen}>
+									{bioOpen ? 'Minder' : 'Lees meer'}
+								</button>
+							{/if}
+						</div>
 					{/if}
 					{#if facts.length}
 						<dl class="facts">
@@ -202,12 +223,12 @@
 							{/each}
 						</dl>
 					{/if}
-					{#if info?.sources.length}
-						<p class="source">Bron: {info.sources.join(', ')}</p>
-					{/if}
-				</section>
-			{/if}
-		</div>
+				</div>
+				{#if info?.sources.length}
+					<p class="source">Bron: {info.sources.join(', ')}</p>
+				{/if}
+			</section>
+		{/if}
 	</article>
 {/if}
 
@@ -215,14 +236,23 @@
 	.np {
 		padding-bottom: 48px;
 	}
+	/* The stage fills the visible content area (main is a size container, see StudioShell). */
+	.stage {
+		position: relative;
+		height: calc(100dvh - 82px);
+		height: 100cqh;
+	}
+	.stage.withq :global(.hero .body) {
+		padding-right: 384px;
+	}
 	.cover {
 		flex: 0 0 auto;
-		width: 220px;
+		width: 240px;
 		aspect-ratio: 1;
 		border-radius: 6px;
 		overflow: hidden;
 		background: var(--st-ph-1);
-		box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+		box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
 	}
 	.txt {
 		min-width: 0;
@@ -236,18 +266,24 @@
 		text-transform: uppercase;
 	}
 	h1 {
-		margin: 6px 0 8px;
+		margin: 6px 0 10px;
 		font-family: var(--st-font-head);
 		font-weight: 700;
-		font-size: clamp(34px, 5vw, 64px);
+		font-size: clamp(34px, 4.6vw, 64px);
 		line-height: 1.02;
 		letter-spacing: -0.03em;
 		overflow-wrap: anywhere;
+		text-shadow: 0 2px 24px rgba(0, 0, 0, 0.4);
 	}
 	.line {
-		margin: 0;
-		font-size: 18px;
+		margin: 2px 0 0;
+		font-size: 17px;
 		font-weight: 600;
+	}
+	.lead {
+		color: var(--st-text-2);
+		font-weight: 400;
+		margin-right: 4px;
 	}
 	.line a {
 		color: var(--st-text);
@@ -256,12 +292,8 @@
 	.line a:hover {
 		text-decoration: underline;
 	}
-	.sep {
-		color: var(--st-text-3);
-		margin: 0 6px;
-	}
 	.sub {
-		margin: 4px 0 0;
+		margin: 6px 0 0;
 		color: var(--st-text-2);
 		font-size: 14px;
 	}
@@ -276,7 +308,7 @@
 		align-items: center;
 		gap: 8px;
 		height: 46px;
-		padding: 0 22px;
+		padding: 0 20px;
 		border-radius: 999px;
 		font-weight: 600;
 		font-size: 15px;
@@ -289,6 +321,7 @@
 	.btn.line {
 		border: 1px solid var(--st-border-3);
 		color: var(--st-text);
+		background: rgba(11, 12, 15, 0.35);
 	}
 	.btn.line:hover {
 		background: var(--st-surface-2);
@@ -297,46 +330,78 @@
 		opacity: 0.6;
 	}
 
-	.cols {
+	/* Up next: a compact glass panel over the right of the photo. */
+	.queue {
+		position: absolute;
+		top: 24px;
+		right: 24px;
+		width: 340px;
+		max-height: calc(100% - 48px); /* grows with the list, scrolls when long */
+		display: flex;
+		flex-direction: column;
+		background: rgba(11, 12, 15, 0.72);
+		-webkit-backdrop-filter: blur(18px);
+		backdrop-filter: blur(18px);
+		border: 1px solid rgba(255, 255, 255, 0.06);
+		border-radius: 12px;
+		overflow: hidden;
+	}
+	.qhead {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 10px 8px 6px 16px;
+	}
+	.qhead h2 {
+		margin: 0;
+		font-size: 17px;
+	}
+	.count {
+		flex: 1 1 auto;
+		color: var(--st-text-3);
+		font-size: 12px;
+	}
+	.qclose {
+		width: 44px;
+		height: 44px;
 		display: grid;
-		grid-template-columns: 3fr 2fr;
-		gap: 40px;
-		padding: 32px 40px 0;
+		place-items: center;
+		border-radius: 999px;
+		color: var(--st-text-2);
 	}
-	.cols.single {
-		grid-template-columns: minmax(0, 1fr);
-		max-width: 900px;
+	.qclose:hover {
+		background: var(--st-surface-2);
+		color: var(--st-text);
 	}
-	h2 {
-		font-family: var(--st-font-head);
-		font-weight: 700;
-		font-size: 22px;
-		letter-spacing: -0.02em;
-		margin: 0 0 16px;
-	}
-	ol {
+	.queue ol {
 		list-style: none;
 		margin: 0;
-		padding: 0;
+		padding: 0 6px 8px;
+		overflow-y: auto;
+		flex: 1 1 auto;
+		scrollbar-width: thin;
+	}
+	.queue .muted {
+		padding: 0 16px;
 	}
 	.row {
 		display: grid;
-		grid-template-columns: 44px minmax(0, 1fr) 52px;
+		grid-template-columns: 36px minmax(0, 1fr) auto;
 		align-items: center;
-		gap: 14px;
+		gap: 10px;
 		width: 100%;
-		min-height: 56px;
-		padding: 6px 10px;
-		border-radius: 8px;
+		min-height: 48px;
+		padding: 4px 10px;
+		border-radius: 6px;
 		text-align: left;
 	}
 	.row:hover {
-		background: var(--st-surface);
+		background: rgba(255, 255, 255, 0.06);
 	}
 	.cov {
-		width: 44px;
-		height: 44px;
-		border-radius: 4px;
+		width: 36px;
+		height: 36px;
+		border-radius: 3px;
 		overflow: hidden;
 		background: var(--st-ph-1);
 	}
@@ -344,6 +409,7 @@
 		display: flex;
 		flex-direction: column;
 		min-width: 0;
+		line-height: 1.3;
 	}
 	.title,
 	.sub2 {
@@ -352,20 +418,37 @@
 		text-overflow: ellipsis;
 	}
 	.title {
+		font-size: 14px;
 		font-weight: 500;
 	}
 	.sub2 {
 		color: var(--st-text-2);
-		font-size: 13px;
+		font-size: 12px;
 	}
 	.dur {
 		color: var(--st-text-3);
-		font-size: 13px;
-		text-align: right;
+		font-size: 12px;
 		font-variant-numeric: tabular-nums;
 	}
 	.muted {
 		color: var(--st-text-2);
+	}
+
+	.about {
+		padding: 40px 40px 0;
+	}
+	h2 {
+		font-family: var(--st-font-head);
+		font-weight: 700;
+		font-size: 22px;
+		letter-spacing: -0.02em;
+		margin: 0 0 16px;
+	}
+	.about-cols {
+		display: grid;
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+		gap: 40px;
+		align-items: start;
 	}
 	.bio {
 		margin: 0;
@@ -393,7 +476,7 @@
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 10px;
-		margin: 18px 0 0;
+		margin: 0;
 	}
 	.fact {
 		background: var(--st-surface);
@@ -423,8 +506,25 @@
 	.empty h1 {
 		color: var(--st-text);
 	}
+
+	/* Narrower: the queue moves under the photo instead of over it. */
 	@media (max-width: 1099px) {
-		.cols {
+		.stage {
+			height: auto;
+		}
+		.stage :global(.hero.fill) {
+			height: 72vh;
+		}
+		.stage.withq :global(.hero .body) {
+			padding-right: 40px;
+		}
+		.queue {
+			position: static;
+			width: auto;
+			max-height: 420px;
+			margin: 16px 20px 0;
+		}
+		.about-cols {
 			grid-template-columns: minmax(0, 1fr);
 		}
 	}
@@ -432,8 +532,11 @@
 		.cover {
 			width: 160px;
 		}
-		.cols {
-			padding: 24px 20px 0;
+		.about {
+			padding: 32px 20px 0;
+		}
+		.stage.withq :global(.hero .body) {
+			padding-right: 20px;
 		}
 	}
 </style>

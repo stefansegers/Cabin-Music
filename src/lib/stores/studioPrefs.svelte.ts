@@ -19,13 +19,15 @@ function loadAccent(): string {
 	const v = readJSON<string>(ACCENT_KEY, ACCENT_DEFAULT);
 	return ACCENTS.some((a) => a.id === v) ? v : ACCENT_DEFAULT;
 }
-const info = readJSON<{ hero?: unknown; bio?: unknown; credits?: unknown } | null>(INFO_KEY, null);
+const info = readJSON<{ hero?: unknown; bio?: unknown; credits?: unknown; queue?: unknown } | null>(INFO_KEY, null);
 
 export const studioPrefs = $state({
 	accent: loadAccent(),
 	showHero: info?.hero !== false,
 	showBio: info?.bio !== false,
-	showCredits: info?.credits !== false
+	showCredits: info?.credits !== false,
+	/** Now Playing: the Up next panel beside the song (open unless closed). */
+	showQueue: info?.queue !== false
 });
 
 /** Set --accent on <html> for the Studio look; the Tesla look keeps its own red. */
@@ -42,7 +44,12 @@ export function setAccent(id: string): void {
 	applyAccent(true);
 }
 
-export function setInfo(k: 'showHero' | 'showBio' | 'showCredits', on: boolean): void {
+export function setInfo(k: 'showHero' | 'showBio' | 'showCredits' | 'showQueue', on: boolean): void {
 	studioPrefs[k] = on;
-	writeJSON(INFO_KEY, { hero: studioPrefs.showHero, bio: studioPrefs.showBio, credits: studioPrefs.showCredits });
+	writeJSON(INFO_KEY, {
+		hero: studioPrefs.showHero,
+		bio: studioPrefs.showBio,
+		credits: studioPrefs.showCredits,
+		queue: studioPrefs.showQueue
+	});
 }

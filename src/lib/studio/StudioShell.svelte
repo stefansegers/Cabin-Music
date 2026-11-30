@@ -59,6 +59,8 @@
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		min-width: 0;
+		/* Lets a page size itself to the visible area (100cqh), e.g. Now Playing. */
+		container-type: size;
 	}
 	@media (max-width: 899px) {
 		.studio {

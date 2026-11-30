@@ -10,8 +10,15 @@
 	let {
 		info,
 		fallbackSquare = null,
+		fill = false,
 		children
-	}: { info: ArtistInfo | null; fallbackSquare?: string | null; children: Snippet } = $props();
+	}: {
+		info: ArtistInfo | null;
+		fallbackSquare?: string | null;
+		/** Fill the parent's height (Now Playing) instead of a fixed hero height. */
+		fill?: boolean;
+		children: Snippet;
+	} = $props();
 
 	const wide = $derived(studioPrefs.showHero ? (info?.heroArt ?? null) : null);
 	const square = $derived(!wide && studioPrefs.showHero ? (info?.square ?? fallbackSquare) : null);
@@ -22,7 +29,7 @@
 	});
 </script>
 
-<header class="hero" class:wide={!!wide} class:soft={!!square}>
+<header class="hero" class:wide={!!wide && !fill} class:soft={!!square && !fill} class:fill>
 	{#if wide}
 		<div class="bg img"><StudioImg src={wide} w={1920} h={1080} /></div>
 	{:else if square}
@@ -47,6 +54,13 @@
 	}
 	.hero.soft {
 		height: clamp(440px, 52vh, 560px);
+	}
+	.hero.fill {
+		height: 100%;
+		min-height: 520px;
+	}
+	.fill .img :global(img) {
+		object-position: center 18%;
 	}
 	.bg {
 		position: absolute;
