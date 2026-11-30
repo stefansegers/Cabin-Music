@@ -15,7 +15,7 @@
 // a cookie or shipped to the client. Rotating the secret invalidates every existing cookie. The
 // static SPA shell is always served (it holds no secrets); it just can't reach Plex until unlocked.
 
-import { handleExtArtist } from './extinfo';
+import { handleExtArtist, handleExtStore } from './extinfo';
 
 interface Env {
 	ASSETS: { fetch: (request: Request) => Promise<Response> };
@@ -358,6 +358,15 @@ export default {
 				return new Response(GATE_401_BODY, { status: 401, headers: { 'cache-control': 'no-store' } });
 			}
 			return handleExtArtist(request, env, url);
+		}
+
+		if (url.pathname === '/ext/store') {
+			// Bulk run results → KV. Gate + a real Plex account (like /state), so only you write.
+			if (!(await isAuthed(request, env))) {
+				return new Response(GATE_401_BODY, { status: 401, headers: { 'cache-control': 'no-store' } });
+			}
+			if (!(await plexAccountId(request))) return new Response('unknown plex account', { status: 403 });
+			return handleExtStore(request, env);
 		}
 
 		if (url.pathname === '/plex') {

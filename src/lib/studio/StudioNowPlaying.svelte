@@ -2,7 +2,9 @@
 	// Studio "Nu aan het spelen": the current song in front of its artist — photo, bio, facts — and
 	// what plays next. Follows the player: a new artist loads new info, a new song by the same
 	// artist only swaps the song.
-	import { player, currentTrack, toggle, jumpTo, playTrackRadio } from '$lib/stores/player.svelte';
+	import { player, currentTrack, toggle, next, prev, seek, jumpTo, playTrackRadio } from '$lib/stores/player.svelte';
+	import { goto, afterNavigate } from '$app/navigation';
+	import Seekbar from '$lib/components/Seekbar.svelte';
 	import { radioGesture } from '$lib/stores/radio.svelte';
 	import { studioPrefs, setInfo } from '$lib/stores/studioPrefs.svelte';
 	import { activeSection } from '$lib/stores/library.svelte';
@@ -118,20 +120,39 @@
 			radioBusy = false;
 		}
 	}
+	/** Back to where you came from (artist, album, …); Home when this page was opened directly. */
+	let cameFromApp = false;
+	afterNavigate(({ from }) => {
+		cameFromApp = !!from;
+	});
+	function close() {
+		if (cameFromApp) history.back();
+		else void goto('/');
+	}
+	function onKey(e: KeyboardEvent) {
+		if (e.key === 'Escape' && !e.defaultPrevented) close();
+	}
+
 	function play() {
 		radioGesture();
 		toggle();
 	}
 </script>
 
+<svelte:window onkeydown={onKey} />
+
 {#if !track}
 	<div class="empty">
+		<button class="close static" onclick={close} aria-label="Sluiten (Esc)"><Icon name="x" size={22} /></button>
 		<h1>Nu aan het spelen</h1>
 		<p>Er speelt nog niets. Kies een album, artiest of mix om te beginnen.</p>
 	</div>
 {:else}
 	<article class="np">
 		<div class="stage" class:withq={studioPrefs.showQueue}>
+			<button class="close" onclick={close} aria-label="Sluiten (Esc)" title="Sluiten (Esc)">
+				<Icon name="x" size={22} />
+			</button>
 			<ArtistHero {info} fill fallbackSquare={track.parentThumb ?? track.thumb}>
 				<div class="cover"><Art thumb={track.parentThumb ?? track.thumb} w={560} /></div>
 				<div class="txt">
@@ -156,11 +177,13 @@
 						{/if}
 					</p>
 					{#if albumLine}<p class="sub">{albumLine}</p>{/if}
-					<div class="actions">
-						<button class="btn fill" onclick={play}>
-							<Icon name={player.playing ? 'pause' : 'play'} size={18} />
-							{player.playing ? 'Pauze' : 'Afspelen'}
+					<div class="transport">
+						<button class="ctl" onclick={prev} aria-label="Vorige"><Icon name="prev" size={22} /></button>
+						<button class="playbtn" onclick={play} aria-label={player.playing ? 'Pauze' : 'Afspelen'}>
+							<Icon name={player.playing ? 'pause' : 'play'} size={26} />
 						</button>
+						<button class="ctl" onclick={() => next()} aria-label="Volgende"><Icon name="next" size={22} /></button>
+						<span class="gap"></span>
 						<button class="btn line" onclick={songRadio} disabled={radioBusy}>
 							<Icon name="radio" size={18} /> Songradio
 						</button>
@@ -172,6 +195,9 @@
 								<Icon name="queue" size={18} /> Wachtrij
 							</button>
 						{/if}
+					</div>
+					<div class="seek">
+						<Seekbar current={player.currentTime} duration={player.duration} onseek={seek} />
 					</div>
 				</div>
 			</ArtistHero>
@@ -307,11 +333,66 @@
 		color: var(--st-text-2);
 		font-size: 14px;
 	}
-	.actions {
+	.transport {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 10px;
+		align-items: center;
+		gap: 8px;
 		margin-top: 18px;
+	}
+	.transport .gap {
+		width: 10px;
+	}
+	.ctl {
+		width: 48px;
+		height: 48px;
+		display: grid;
+		place-items: center;
+		border-radius: 999px;
+		color: var(--st-text);
+	}
+	.ctl:hover {
+		background: rgba(255, 255, 255, 0.1);
+	}
+	.playbtn {
+		width: 60px;
+		height: 60px;
+		display: grid;
+		place-items: center;
+		border-radius: 999px;
+		background: var(--accent);
+		color: var(--st-on-accent);
+		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+	}
+	.playbtn:hover {
+		filter: brightness(1.08);
+	}
+	.seek {
+		margin-top: 14px;
+		max-width: 640px;
+	}
+	.close {
+		position: absolute;
+		top: 20px;
+		left: 20px;
+		z-index: 2;
+		width: 48px;
+		height: 48px;
+		display: grid;
+		place-items: center;
+		border-radius: 999px;
+		color: var(--st-text);
+		background: rgba(11, 12, 15, 0.55);
+		-webkit-backdrop-filter: blur(12px);
+		backdrop-filter: blur(12px);
+		border: 1px solid rgba(255, 255, 255, 0.08);
+	}
+	.close:hover {
+		background: rgba(11, 12, 15, 0.8);
+	}
+	.close.static {
+		position: static;
+		margin-bottom: 16px;
 	}
 	.btn {
 		display: inline-flex;
@@ -323,10 +404,6 @@
 		font-weight: 600;
 		font-size: 15px;
 		text-decoration: none;
-	}
-	.btn.fill {
-		background: var(--accent);
-		color: var(--st-on-accent);
 	}
 	.btn.line {
 		border: 1px solid var(--st-border-3);

@@ -2,6 +2,7 @@
 	// Studio-only settings: accent colour, which artist-info blocks show, Radio-modus presets.
 	import { studioPrefs, setAccent, setInfo, ACCENTS } from '$lib/stores/studioPrefs.svelte';
 	import RadioModePills from './RadioModePills.svelte';
+	import ExtSyncSettings from './ExtSyncSettings.svelte';
 
 	const toggles: { k: 'showHero' | 'showBio' | 'showCredits'; label: string; text: string }[] = [
 		{ k: 'showHero', label: 'Grote artiestfoto', text: 'Brede foto boven de artiestpagina, als Plex die heeft.' },
@@ -48,6 +49,8 @@
 		{/each}
 	</ul>
 </div>
+
+<ExtSyncSettings />
 
 <div class="group" id="radio-modus">
 	<h2>Radio-modus</h2>
