@@ -3,6 +3,7 @@
 // see sources.ts. Their API keys must live in the Worker (wrangler secret), never in this repo.
 
 import { serverFetch } from '$lib/plex/media';
+import { bioFilter } from './bioLang';
 import { getMetadata, getArtistAlbums, TYPE } from '$lib/plex/library';
 import type { Metadata } from '$lib/plex/types';
 import { enrichArtist } from './sources';
@@ -61,6 +62,7 @@ function mbidOf(m: any): string | null {
 }
 
 function fromPlex(m: any): ArtistInfo {
+	const bio = bioFilter(m.summary); // only its Dutch and English paragraphs (bioLang.ts)
 	return {
 		artist: m,
 		name: m.title ?? '',
@@ -69,13 +71,13 @@ function fromPlex(m: any): ArtistInfo {
 		square: m.thumb ?? null,
 		avatar: m.thumb ?? null,
 		blur: m.UltraBlurColors ?? null,
-		bio: (m.summary ?? '').trim(),
+		bio,
 		genres: tags(m.Genre),
 		styles: tags(m.Style),
 		country: tags(m.Country)[0] ?? null,
 		similarNames: tags(m.Similar),
 		credits: [],
-		sources: m.summary || m.Country || m.Similar ? ['Plex'] : [],
+		sources: bio || m.Country || m.Similar ? ['Plex'] : [],
 		links: {},
 		realname: null,
 		aliases: [],

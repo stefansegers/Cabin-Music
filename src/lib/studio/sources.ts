@@ -6,6 +6,7 @@
 //  - Planned: Discogs (credits, labels), fanart.tv (more HD backgrounds by MusicBrainz id).
 
 import type { ArtistInfo } from './artistInfo';
+import { bioFilter } from './bioLang';
 
 export interface InfoSource {
 	/** Return only the fields this source knows, plus which services answered. */
@@ -54,7 +55,8 @@ const extSource: InfoSource = {
 			avatar: x.thumb ?? x.deezer ?? dg?.image ?? null,
 			square: x.deezer ?? x.thumb ?? dg?.image ?? null,
 			// Dutch bio wins over Plex's English one; then TheAudioDB's English, then Discogs' profile.
-			bio: x.bioNL ?? (info.bio ? undefined : (x.bioEN ?? dg?.bio ?? undefined)),
+			// Each only when it really is Dutch or English: sources mislabel French text as English.
+			bio: [x.bioNL, ...(info.bio ? [] : [x.bioEN, dg?.bio])].map(bioFilter).find(Boolean) || undefined,
 			realname: dg?.realname ?? null,
 			aliases: dg?.aliases ?? [],
 			members: dg?.members ?? [],
