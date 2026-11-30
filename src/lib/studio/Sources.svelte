@@ -4,7 +4,8 @@
 	const HOME: Record<string, string> = {
 		TheAudioDB: 'https://www.theaudiodb.com',
 		Deezer: 'https://www.deezer.com',
-		Discogs: 'https://www.discogs.com'
+		Discogs: 'https://www.discogs.com',
+		'fanart.tv': 'https://fanart.tv'
 	};
 	const URLS = $derived({ ...HOME, ...links });
 </script>

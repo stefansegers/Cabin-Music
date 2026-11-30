@@ -13,6 +13,8 @@
 export interface ExtEnv {
 	AUDIODB_KEY?: string;
 	DISCOGS_TOKEN?: string;
+	/** fanart.tv personal API key (secret): HD artist backgrounds by MusicBrainz id. */
+	FANART_KEY?: string;
 	/** Durable store for the bulk run (Settings → Artiestbeelden ophalen). */
 	CABIN_KV?: {
 		get(key: string, opts?: { cacheTtl?: number }): Promise<string | null>;
@@ -69,7 +71,7 @@ export async function handleExtStore(request: Request, env: ExtEnv): Promise<Res
 			bioNL: text(e.bioNL, 8000),
 			bioEN: text(e.bioEN, 8000),
 			sources: (Array.isArray(e.sources) ? e.sources : []).filter((x: unknown) =>
-				['TheAudioDB', 'Deezer', 'Discogs'].includes(x as string)
+				['TheAudioDB', 'Deezer', 'Discogs', 'fanart.tv'].includes(x as string)
 			),
 			discogs:
 				e.discogs && typeof e.discogs === 'object' && httpsUrl(e.discogs.url)
@@ -132,7 +134,7 @@ async function getJson(url: string): Promise<any> {
  *  (60/min shared with everyone), so that alone must not block caching: cache for a day instead. */
 type Ctx = { failed: boolean; shaky?: boolean; why: string[] };
 const soft = (ctx: Ctx, src = '') => (e?: unknown) => {
-	if (src === 'Discogs') ctx.shaky = true;
+	if (src === 'Discogs' || src === 'fanart.tv') ctx.shaky = true;
 	else ctx.failed = true;
 	ctx.why.push(`${src}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200));
 	return null;
@@ -140,7 +142,12 @@ const soft = (ctx: Ctx, src = '') => (e?: unknown) => {
 
 const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
 
-async function audioDb(env: ExtEnv, ctx: Ctx, name: string, mbid: string | null): Promise<Partial<ExtArtist> | null> {
+async function audioDb(
+	env: ExtEnv,
+	ctx: Ctx,
+	name: string,
+	mbid: string | null
+): Promise<(Partial<ExtArtist> & { mbid?: string | null }) | null> {
 	const key = encodeURIComponent((env.AUDIODB_KEY ?? '').trim() || '123');
 	let a: any = null;
 	if (mbid) {
@@ -159,7 +166,8 @@ async function audioDb(env: ExtEnv, ctx: Ctx, name: string, mbid: string | null)
 		wide,
 		thumb: typeof a.strArtistThumb === 'string' && a.strArtistThumb ? a.strArtistThumb : null,
 		bioNL: a.strBiographyNL?.trim() || null,
-		bioEN: (a.strBiographyEN ?? a.strBiography)?.trim() || null // English is plain strBiography in practice
+		bioEN: (a.strBiographyEN ?? a.strBiography)?.trim() || null, // English is plain strBiography in practice
+		mbid: typeof a.strMusicBrainzID === 'string' && /^[0-9a-f-]{36}$/i.test(a.strMusicBrainzID) ? a.strMusicBrainzID.toLowerCase() : null
 	};
 }
 
@@ -170,6 +178,27 @@ async function deezer(ctx: Ctx, name: string): Promise<string | null> {
 	const pic: string | undefined = hit?.picture_xl;
 	// Deezer's "no picture" placeholder has an empty hash: …/images/artist//1000x1000…
 	return pic && !pic.includes('/artist//') ? pic : null;
+}
+
+/** fanart.tv HD backgrounds (1920×1080) for a MusicBrainz id, most-liked first. 404 = none. */
+async function fanart(env: ExtEnv, ctx: Ctx, mbid: string | null): Promise<string[]> {
+	const key = (env.FANART_KEY ?? '').trim();
+	if (!key || !mbid) return [];
+	const res = await fetch(`https://webservice.fanart.tv/v3/music/${encodeURIComponent(mbid)}?api_key=${encodeURIComponent(key)}`, {
+		headers: { Accept: 'application/json', 'User-Agent': 'Teslaplex/1.0' }
+	}).catch(soft(ctx, 'fanart.tv'));
+	if (!res || res.status === 404) return [];
+	if (!res.ok) {
+		soft(ctx, 'fanart.tv')(new Error(`HTTP ${res.status}`));
+		return [];
+	}
+	const d: any = await res.json().catch(() => null);
+	return (Array.isArray(d?.artistbackground) ? d.artistbackground : [])
+		.slice()
+		.sort((a: any, b: any) => Number(b?.likes ?? 0) - Number(a?.likes ?? 0))
+		.map((x: any) => x?.url)
+		.filter((u: unknown): u is string => typeof u === 'string' && u.startsWith('https://'))
+		.slice(0, 4);
 }
 
 /** Discogs profile markup → plain text: [a=Name] → Name, [l=Label] → Label, [url=…]x[/url] → x. */
@@ -260,18 +289,26 @@ export async function handleExtArtist(request: Request, env: ExtEnv, url: URL): 
 		if (!adb) adb = await audioDb(env, ctx, main, null);
 		if (!dz) dz = await deezer(ctx, main);
 	}
+	// fanart.tv: HD backgrounds when TheAudioDB has no wide photo. Needs a MusicBrainz id: Plex's,
+	// else the one TheAudioDB found by name.
+	const fa = adb?.wide?.length ? [] : await fanart(env, ctx, mbid ?? adb?.mbid ?? null);
 	// Discogs fills the gaps (no bio, no photo, or no wide hero photo) — most of the dance long tail.
 	let dg: ExtArtist['discogs'] = null;
-	if (!(adb?.bioNL || adb?.bioEN) || !(adb?.thumb || dz) || !adb?.wide?.length) {
+	if (!(adb?.bioNL || adb?.bioEN) || !(adb?.thumb || dz) || !(adb?.wide?.length || fa.length)) {
 		dg = await discogs(env, ctx, name);
 		if (!dg && main && norm(main) !== norm(name)) dg = await discogs(env, ctx, main);
 	}
 	const out: ExtArtist = {
-		wide: adb?.wide?.length ? adb.wide : dg?.wide ? [dg.wide] : [],
+		wide: adb?.wide?.length ? adb.wide : fa.length ? fa : dg?.wide ? [dg.wide] : [],
 		thumb: adb?.thumb ?? dz ?? dg?.image ?? null,
 		bioNL: adb?.bioNL ?? null,
 		bioEN: adb?.bioEN ?? null,
-		sources: [...(adb ? ['TheAudioDB'] : []), ...(dz ? ['Deezer'] : []), ...(dg ? ['Discogs'] : [])],
+		sources: [
+			...(adb ? ['TheAudioDB'] : []),
+			...(fa.length ? ['fanart.tv'] : []),
+			...(dz ? ['Deezer'] : []),
+			...(dg ? ['Discogs'] : [])
+		],
 		discogs: dg
 	};
 	// Deezer's square photo is also usable as a (blurred) hero when there is no wide one.

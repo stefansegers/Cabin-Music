@@ -34,6 +34,8 @@ interface Env {
 	AUDIODB_KEY?: string;
 	/** Optional Discogs personal access token (secret) for dance/electronic artist info. */
 	DISCOGS_TOKEN?: string;
+	/** Optional fanart.tv personal API key (secret) for HD artist backgrounds. */
+	FANART_KEY?: string;
 }
 
 // ── Synced state (/state/<name>) ────────────────────────────────────────────────────────────────
