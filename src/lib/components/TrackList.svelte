@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Metadata } from '$lib/plex/types';
+	import { trackArtist } from '$lib/plex/artist';
 	import { player, currentTrack, playList, enqueueLast } from '$lib/stores/player.svelte';
 	import { isLoved, toggleLove } from '$lib/stores/ratings.svelte';
 	import Icon from './Icon.svelte';
@@ -39,7 +40,7 @@
 	const shown = $derived.by(() => {
 		if (sortBy === 'order') return tracks;
 		const list = tracks.slice();
-		const artist = (t: Metadata) => t.originalTitle ?? t.grandparentTitle ?? '';
+		const artist = (t: Metadata) => trackArtist(t);
 		const bpm = (t: Metadata) => keyTags(t)?.bpm ?? 9999;
 		const key = (t: Metadata) => camelotOrder(keyTags(t)?.key);
 		if (sortBy === 'title') list.sort((a, b) => byText(a.title, b.title));
@@ -102,8 +103,8 @@
 				</span>
 				<span class="main">
 					<span class="title">{t.title}</span>
-					{#if showArtist && (t.originalTitle ?? t.grandparentTitle)}<span class="artist"
-							>{t.originalTitle ?? t.grandparentTitle}</span
+					{#if showArtist && trackArtist(t)}<span class="artist"
+							>{trackArtist(t)}</span
 						>{/if}
 				</span>
 				<span class="tail">

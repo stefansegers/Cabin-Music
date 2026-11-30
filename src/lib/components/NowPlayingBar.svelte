@@ -1,14 +1,15 @@
 <script lang="ts">
 	import { player, currentTrack, toggle, next, prev, seek, toggleExpanded } from '$lib/stores/player.svelte';
 	import Art from './Art.svelte';
+	import { trackArtist, trackArtistHref } from '$lib/plex/artist';
 	import Icon from './Icon.svelte';
 	import Seekbar from './Seekbar.svelte';
 	import NowPlaying from './NowPlaying.svelte';
 
 	const track = $derived(currentTrack());
 	const artThumb = $derived(track?.parentThumb ?? track?.thumb ?? null);
-	const artistName = $derived(track?.grandparentTitle ?? track?.parentTitle ?? '');
-	const artistHref = $derived(track?.grandparentRatingKey ? `/artist/${track.grandparentRatingKey}` : null);
+	const artistName = $derived(trackArtist(track) || track?.parentTitle || '');
+	const artistHref = $derived(trackArtistHref(track));
 
 	function collapse() {
 		player.expanded = false;

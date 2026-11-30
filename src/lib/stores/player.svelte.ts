@@ -4,6 +4,7 @@
 
 import type { Metadata } from '$lib/plex/types';
 import { playbackCandidates, artUrl, transcodeUrl, streamUrl } from '$lib/plex/media';
+import { trackArtist } from '$lib/plex/artist';
 import { flowPick, keyTags } from '$lib/plex/keytags.svelte';
 import { GaplessStream, gaplessSupported, type GaplessKind } from '$lib/plex/gapless';
 import { bitrateFor } from '$lib/stores/quality.svelte';
@@ -1201,7 +1202,7 @@ function syncMediaPosition() {
 }
 
 function setNowPlayingMetadata(track: Metadata) {
-	const artist = track.grandparentTitle ?? '';
+	const artist = trackArtist(track); // the song's own artist, not "Various Artists"
 	const album = track.parentTitle ?? '';
 	// Some car browsers (incl. Tesla) surface document.title in the native now-playing widget,
 	// falling back to the hostname when it's blank — so put the track + artist there too.

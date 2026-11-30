@@ -4,6 +4,7 @@
 	import Art from './Art.svelte';
 	import PlaylistCover from './PlaylistCover.svelte';
 	import type { Metadata } from '$lib/plex/types';
+	import { trackArtist } from '$lib/plex/artist';
 
 	let {
 		item,
@@ -24,7 +25,7 @@
 		if (subtitleOverride !== undefined) return subtitleOverride;
 		switch (item.type) {
 			case 'track':
-				return item.grandparentTitle ?? item.parentTitle ?? '';
+				return trackArtist(item) || item.parentTitle || '';
 			case 'album':
 				return item.parentTitle ?? (item.year ? String(item.year) : '');
 			case 'playlist':

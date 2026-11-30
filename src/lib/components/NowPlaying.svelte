@@ -19,6 +19,7 @@
 	import Icon from './Icon.svelte';
 	import Seekbar from './Seekbar.svelte';
 	import { artUrl } from '$lib/plex/media';
+	import { trackArtist, trackArtistHref } from '$lib/plex/artist';
 	import { isLoved, toggleLove } from '$lib/stores/ratings.svelte';
 	import { scale } from '$lib/stores/scale.svelte';
 	import { radio, toggleRadio } from '$lib/stores/radio.svelte';
@@ -75,9 +76,7 @@
 	const track = $derived(currentTrack());
 	const artThumb = $derived(track?.parentThumb ?? track?.thumb ?? null);
 	const bgArt = $derived(artThumb ? artUrl(artThumb, 480) : null); // blurred UltraBlur backdrop
-	const artistHref = $derived(
-		track?.grandparentRatingKey ? `/artist/${track.grandparentRatingKey}` : null
-	);
+	const artistHref = $derived(trackArtistHref(track));
 	const albumHref = $derived(track?.parentRatingKey ? `/album/${track.parentRatingKey}` : null);
 	const loved = $derived(isLoved(track));
 
@@ -174,7 +173,7 @@
 							</span>
 							<span class="qtext">
 								<span class="qtitle">{t.title}</span>
-								{#if t.grandparentTitle}<span class="qartist">{t.grandparentTitle}</span>{/if}
+								{#if trackArtist(t)}<span class="qartist">{trackArtist(t)}</span>{/if}
 							</span>
 						</button>
 						<div class="qactions">
@@ -199,7 +198,7 @@
 
 		<div class="info">
 			<h1>{track?.title}</h1>
-			<p>{#if artistHref}<a class="artist" href={artistHref} onclick={collapse}>{track?.grandparentTitle}</a>{:else}<span class="artist">{track?.grandparentTitle ?? ''}</span>{/if}{#if track?.parentTitle}<span class="sep">·</span>{#if albumHref}<a class="album" href={albumHref} onclick={collapse}>{track.parentTitle}</a>{:else}<span class="album">{track.parentTitle}</span>{/if}{/if}</p>
+			<p>{#if artistHref}<a class="artist" href={artistHref} onclick={collapse}>{trackArtist(track)}</a>{:else}<span class="artist">{trackArtist(track)}</span>{/if}{#if track?.parentTitle}<span class="sep">·</span>{#if albumHref}<a class="album" href={albumHref} onclick={collapse}>{track.parentTitle}</a>{:else}<span class="album">{track.parentTitle}</span>{/if}{/if}</p>
 		</div>
 
 		<div class="seek"><Seekbar current={player.currentTime} duration={player.duration} onseek={seek} /></div>
