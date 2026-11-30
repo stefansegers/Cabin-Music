@@ -34,7 +34,8 @@
 		type KeepAlive
 	} from '$lib/stores/player.svelte';
 	import { session } from '$lib/stores/session.svelte';
-	import { radio, setRadioOn, setRadioPreset, radioMeter } from '$lib/stores/radio.svelte';
+	import { radio, setRadioOn, setRadioPreset } from '$lib/stores/radio.svelte';
+	import RadioMeter from '$lib/components/RadioMeter.svelte';
 	import { RADIO_PRESETS, RADIO_PRESET_IDS } from '$lib/audio/radioPresets';
 	import { toggleDebug } from '$lib/stores/debug.svelte';
 	import { flowOpts, setFlow } from '$lib/plex/keytags.svelte';
@@ -74,16 +75,6 @@
 		return () => ctrl.abort();
 	});
 
-	// Radio-modus gain-reduction meter: polled while the mode is processing.
-	let meter = $state({ reduction: 0, agc: 0 });
-	$effect(() => {
-		if (radio.status !== 'active') {
-			meter = { reduction: 0, agc: 0 };
-			return;
-		}
-		const id = setInterval(() => (meter = radioMeter()), 120);
-		return () => clearInterval(id);
-	});
 	const RADIO_STATUS: Record<string, string> = {
 		off: '',
 		waiting: 'Starts when you press play (or with the next song).',
@@ -213,17 +204,8 @@
 			<p class="dim status">{RADIO_STATUS.unavailable}: {radio.reason}. Music plays normally.</p>
 		{:else if radio.status === 'waiting'}
 			<p class="dim status">{RADIO_STATUS.waiting}</p>
-		{:else if radio.status === 'active'}
-			<div class="meter" aria-label="Gain reduction">
-				<span class="meter-label">Compression</span>
-				<span class="meter-bar"><span style="width: {Math.min(100, (meter.reduction / 20) * 100)}%"></span></span>
-				<span class="meter-val">{meter.reduction.toFixed(1)} dB</span>
-			</div>
-			<div class="meter" aria-label="Level rider">
-				<span class="meter-label">Level</span>
-				<span class="meter-val">{meter.agc >= 0 ? '+' : ''}{meter.agc.toFixed(1)} dB</span>
-			</div>
 		{/if}
+		<RadioMeter />
 	</div>
 	{/if}
 
@@ -462,33 +444,5 @@
 	}
 	.status {
 		margin-top: 0.75rem;
-	}
-	.meter {
-		display: flex;
-		align-items: center;
-		gap: 0.9rem;
-		margin-top: 1rem;
-		font-variant-numeric: tabular-nums;
-	}
-	.meter-label {
-		color: var(--text-dim);
-	}
-	.meter-bar {
-		flex: 1;
-		max-width: 20rem;
-		height: 0.6rem;
-		border-radius: 999px;
-		background: var(--surface);
-		overflow: hidden;
-	}
-	.meter-bar span {
-		display: block;
-		height: 100%;
-		background: var(--accent);
-		transition: width 0.1s linear;
-	}
-	.meter-val {
-		min-width: 4.5rem;
-		text-align: right;
 	}
 </style>

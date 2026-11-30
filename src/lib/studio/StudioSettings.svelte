@@ -2,6 +2,7 @@
 	// Studio-only settings: accent colour, which artist-info blocks show, Radio-modus presets.
 	import { studioPrefs, setAccent, setInfo, ACCENTS } from '$lib/stores/studioPrefs.svelte';
 	import RadioModePills from './RadioModePills.svelte';
+	import RadioMeter from '$lib/components/RadioMeter.svelte';
 	import ExtSyncSettings from './ExtSyncSettings.svelte';
 
 	const toggles: { k: 'showHero' | 'showBio' | 'showCredits'; label: string; text: string }[] = [
@@ -59,6 +60,7 @@
 		worden gelijkgetrokken, een compressor en limiter houden het luid zonder te vervormen.
 	</p>
 	<RadioModePills />
+	<RadioMeter nl />
 </div>
 
 <style>
