@@ -16,6 +16,7 @@
 		playTrackRadio
 	} from '$lib/stores/player.svelte';
 	import Art from './Art.svelte';
+	import { trackCover } from '$lib/plex/cover.svelte';
 	import Icon from './Icon.svelte';
 	import Seekbar from './Seekbar.svelte';
 	import { artUrl } from '$lib/plex/media';
@@ -74,7 +75,7 @@
 	}
 
 	const track = $derived(currentTrack());
-	const artThumb = $derived(track?.parentThumb ?? track?.thumb ?? null);
+	const artThumb = $derived(trackCover(track) ?? track?.grandparentThumb ?? null); // artist photo as last resort
 	const bgArt = $derived(artThumb ? artUrl(artThumb, 480) : null); // blurred UltraBlur backdrop
 	const artistHref = $derived(trackArtistHref(track));
 	const albumHref = $derived(track?.parentRatingKey ? `/album/${track.parentRatingKey}` : null);

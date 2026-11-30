@@ -4,6 +4,7 @@
 
 import type { Metadata } from '$lib/plex/types';
 import { trackArtist } from '$lib/plex/artist';
+import { trackCover } from '$lib/plex/cover.svelte';
 
 const covers = $state<Record<string, string | null>>({});
 const asked = new Set<string>();
@@ -29,4 +30,12 @@ export function extCover(t: Metadata | null | undefined): string | null {
 			});
 	}
 	return null;
+}
+
+/** Studio's cover for a track: Plex (track, then its album); only when Plex surely has none, an
+ *  outside cover. null while still looking. */
+export function studioCover(t: Metadata | null | undefined): string | null {
+	const c = trackCover(t);
+	if (c === null) return extCover(t);
+	return c ?? null;
 }

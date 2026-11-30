@@ -11,8 +11,7 @@
 	import { trackArtist, trackArtistHref } from '$lib/plex/artist';
 	import { getMetadata } from '$lib/plex/library';
 	import { serverFetch } from '$lib/plex/media';
-	import { coverOf } from '$lib/plex/cover';
-	import { extCover } from './extCover.svelte';
+	import { studioCover } from './extCover.svelte';
 	import StudioImg from './StudioImg.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import type { Metadata } from '$lib/plex/types';
@@ -85,24 +84,18 @@
 	$effect(() => {
 		const k = track?.parentRatingKey;
 		album = null;
-		albumDone = false;
-		if (!k) {
-			albumDone = true;
-			return;
-		}
+		if (!k) return;
 		const ctrl = new AbortController();
 		getMetadata(k, ctrl.signal)
 			.then((m) => !ctrl.signal.aborted && (album = m))
-			.catch(() => {})
-			.finally(() => !ctrl.signal.aborted && (albumDone = true));
+			.catch(() => {});
 		return () => ctrl.abort();
 	});
 
 	const upNext = $derived(player.queue.slice(player.index + 1, player.index + 41).map((t, n) => ({ t, i: player.index + 1 + n })));
 	// The album (fetched below for year/label) also covers tracks that arrive without any cover field.
-	let albumDone = $state(false);
 	// Plex first (track, then its album); only when Plex has none, an outside cover (Deezer/Discogs).
-	const coverThumb = $derived(coverOf(track) ?? album?.thumb ?? (albumDone ? extCover(track) : null));
+	const coverThumb = $derived(studioCover(track));
 	const queueLeft = $derived(Math.max(0, player.queue.length - player.index - 1));
 	// The panel shows the next few songs so the photo stays visible; "Alle tonen" opens it up.
 	const QUEUE_PEEK = 5;
@@ -251,7 +244,7 @@
 								{#each queueShown as { t, i } (t.ratingKey + ':' + i)}
 									<li>
 										<button class="row" onclick={() => jumpTo(i)}>
-											<span class="cov"><StudioImg src={coverOf(t) ?? extCover(t)} w={72} /></span>
+											<span class="cov"><StudioImg src={studioCover(t)} w={72} /></span>
 											<span class="tt">
 												<span class="title">{t.title}</span>
 												<span class="sub2">{trackArtist(t)}</span>

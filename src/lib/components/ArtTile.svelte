@@ -5,6 +5,7 @@
 	import PlaylistCover from './PlaylistCover.svelte';
 	import type { Metadata } from '$lib/plex/types';
 	import { trackArtist } from '$lib/plex/artist';
+	import { trackCover } from '$lib/plex/cover.svelte';
 
 	let {
 		item,
@@ -17,7 +18,7 @@
 
 	const thumb = $derived(
 		item.type === 'track'
-			? (item.parentThumb ?? item.thumb ?? item.grandparentThumb)
+			? (trackCover(item) ?? item.grandparentThumb)
 			: (item.thumb ?? item.composite ?? item.art ?? item.parentThumb ?? item.grandparentThumb)
 	);
 

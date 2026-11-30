@@ -6,8 +6,7 @@
 	import { radio } from '$lib/stores/radio.svelte';
 	import { RADIO_PRESETS } from '$lib/audio/radioPresets';
 	import { trackArtist, trackArtistHref } from '$lib/plex/artist';
-	import { coverOf } from '$lib/plex/cover';
-	import { extCover } from './extCover.svelte';
+	import { studioCover } from './extCover.svelte';
 	import StudioImg from './StudioImg.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Seekbar from '$lib/components/Seekbar.svelte';
@@ -28,7 +27,7 @@
 				aria-label="Nu aan het spelen"
 				aria-current={page.url.pathname === '/nu' ? 'page' : undefined}
 			>
-				<StudioImg src={coverOf(track) ?? extCover(track)} w={112} />
+				<StudioImg src={studioCover(track)} w={112} />
 			</a>
 			<div class="txt">
 				<a class="title" href="/nu">{track.title}</a>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { homeOrder, homeShown } from '$lib/stores/homeLayout.svelte';
+	import { trackCover } from '$lib/plex/cover.svelte';
 	// Top of Home: "Pinned" (one-tap folders/genres/playlists/albums) and "Continue listening"
 	// (long tracks stopped part-way, across ALL music libraries — mixes usually live in their own).
 	import { goto } from '$app/navigation';
@@ -303,7 +304,7 @@
 					<ShelfTile
 						title={t.title}
 						subtitle={remaining(t)}
-						thumb={t.parentThumb ?? t.thumb ?? t.grandparentThumb}
+						thumb={trackCover(t) ?? t.grandparentThumb}
 						icon="album"
 						size={TILE}
 						progress={progressOf(t)}

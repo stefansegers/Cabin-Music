@@ -5,6 +5,7 @@
 import type { Metadata } from '$lib/plex/types';
 import { playbackCandidates, artUrl, transcodeUrl, streamUrl } from '$lib/plex/media';
 import { trackArtist } from '$lib/plex/artist';
+import { trackCover } from '$lib/plex/cover.svelte';
 import { flowPick, keyTags } from '$lib/plex/keytags.svelte';
 import { GaplessStream, gaplessSupported, type GaplessKind } from '$lib/plex/gapless';
 import { bitrateFor } from '$lib/stores/quality.svelte';
@@ -1211,7 +1212,7 @@ function setNowPlayingMetadata(track: Metadata) {
 	}
 	if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || typeof MediaMetadata === 'undefined')
 		return;
-	let art = artUrl(track.parentThumb ?? track.thumb ?? track.grandparentThumb, 300);
+	let art = artUrl(trackCover(track) ?? track.grandparentThumb, 300); // album cover also for /nearest tracks
 	// MediaSession needs an absolute URL; artUrl is a same-origin /img path in production.
 	if (art && art.startsWith('/') && typeof location !== 'undefined') art = location.origin + art;
 	navigator.mediaSession.metadata = new MediaMetadata({
