@@ -40,6 +40,11 @@
 	import { flowOpts, setFlow } from '$lib/plex/keytags.svelte';
 	import { mixOpts, setExcludeMixes, notMixIds, setNotMix, mixReleaseById } from '$lib/plex/mixes.svelte';
 	import { signOut } from '$lib/plex/auth';
+	import { look } from '$lib/stores/look.svelte';
+	import LookSettings from '$lib/studio/LookSettings.svelte';
+	import StudioSettings from '$lib/studio/StudioSettings.svelte';
+
+	const studio = $derived(look.resolved === 'studio');
 
 	const themes: ThemeChoice[] = ['auto', 'light', 'dark'];
 	const drives: { id: Drive; label: string }[] = [
@@ -94,6 +99,9 @@
 <section class="page settings">
 	<h1>Settings</h1>
 
+	<LookSettings />
+	{#if studio}<StudioSettings />{/if}
+
 	<div class="group">
 		<h2>Library</h2>
 		<p class="dim">Cabin shows one music library at a time.</p>
@@ -106,6 +114,7 @@
 		</div>
 	</div>
 
+	{#if !studio}
 	<div class="group">
 		<h2>Appearance</h2>
 		<div class="seg">
@@ -114,7 +123,9 @@
 			{/each}
 		</div>
 	</div>
+	{/if}
 
+	{#if !studio}
 	<div class="group">
 		<h2>Display size</h2>
 		<p class="dim">Scales the whole interface. Turn it down if everything looks too big on your screen.</p>
@@ -126,6 +137,7 @@
 			{/each}
 		</div>
 	</div>
+	{/if}
 
 	<div class="group">
 		<h2>Track list columns</h2>
@@ -142,6 +154,7 @@
 		</div>
 	</div>
 
+	{#if !studio}
 	<div class="group">
 		<h2>Driver side</h2>
 		<p class="dim">
@@ -155,6 +168,7 @@
 			{/each}
 		</div>
 	</div>
+	{/if}
 
 	<div class="group">
 		<h2>Audio quality</h2>
@@ -171,6 +185,7 @@
 		</div>
 	</div>
 
+	{#if !studio}
 	<div class="group">
 		<h2>Radio-modus</h2>
 		<p class="dim">
@@ -207,6 +222,7 @@
 			</div>
 		{/if}
 	</div>
+	{/if}
 
 	<div class="group">
 		<h2>Autoplay</h2>
@@ -366,10 +382,11 @@
 	.settings {
 		max-width: 47.5rem;
 	}
-	.group {
+	/* :global so the Uiterlijk/Studio blocks (own components) get the same group + heading style. */
+	.settings :global(.group) {
 		margin-bottom: 2.5rem;
 	}
-	h2 {
+	.settings :global(h2) {
 		margin: 0 0 0.75rem;
 		font-size: 1rem;
 		font-weight: 600;
