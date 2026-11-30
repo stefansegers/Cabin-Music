@@ -13,6 +13,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import type { Metadata } from '$lib/plex/types';
 	import ArtistHero from './ArtistHero.svelte';
+	import Sources from './Sources.svelte';
 	import { getArtistInfo, getArtistInfoByName, formatLabel, type ArtistInfo, type Fact } from './artistInfo';
 	import { fmtMs } from './format';
 
@@ -90,6 +91,10 @@
 
 	const upNext = $derived(player.queue.slice(player.index + 1, player.index + 41).map((t, n) => ({ t, i: player.index + 1 + n })));
 	const queueLeft = $derived(Math.max(0, player.queue.length - player.index - 1));
+	// The panel shows the next few songs so the photo stays visible; "Alle tonen" opens it up.
+	const QUEUE_PEEK = 4;
+	let queueAll = $state(false);
+	const queueShown = $derived(queueAll ? upNext : upNext.slice(0, QUEUE_PEEK));
 	const facts = $derived.by((): Fact[] => {
 		const out: Fact[] = [];
 		if (info?.country) out.push({ label: 'Herkomst', value: info.country });
@@ -172,7 +177,7 @@
 			</ArtistHero>
 
 			{#if studioPrefs.showQueue}
-				<aside class="queue" aria-label="Wachtrij">
+				<aside class="queue" class:all={queueAll} aria-label="Wachtrij">
 					<header class="qhead">
 						<h2>Hierna</h2>
 						<span class="count">{queueLeft ? `${queueLeft} nummer${queueLeft === 1 ? '' : 's'}` : ''}</span>
@@ -182,7 +187,7 @@
 					</header>
 					{#if upNext.length}
 						<ol>
-							{#each upNext as { t, i } (t.ratingKey + ':' + i)}
+							{#each queueShown as { t, i } (t.ratingKey + ':' + i)}
 								<li>
 									<button class="row" onclick={() => jumpTo(i)}>
 										<span class="cov"><Art thumb={t.parentThumb ?? t.thumb} w={72} /></span>
@@ -195,6 +200,11 @@
 								</li>
 							{/each}
 						</ol>
+						{#if upNext.length > QUEUE_PEEK}
+							<button class="qmore" onclick={() => (queueAll = !queueAll)} aria-expanded={queueAll}>
+								{queueAll ? 'Minder tonen' : `Alle ${queueLeft} tonen`}
+							</button>
+						{/if}
 					{:else}
 						<p class="muted">Niets meer in de wachtrij. Start Songradio om door te blijven spelen.</p>
 					{/if}
@@ -225,7 +235,7 @@
 					{/if}
 				</div>
 				{#if info?.sources.length}
-					<p class="source">Bron: {info.sources.join(', ')}</p>
+					<p class="source"><Sources list={info.sources} /></p>
 				{/if}
 			</section>
 		{/if}
@@ -243,7 +253,7 @@
 		height: 100cqh;
 	}
 	.stage.withq :global(.hero .body) {
-		padding-right: 384px;
+		padding-right: 368px;
 	}
 	.cover {
 		flex: 0 0 auto;
@@ -333,13 +343,14 @@
 	/* Up next: a compact glass panel over the right of the photo. */
 	.queue {
 		position: absolute;
-		top: 24px;
+		/* Bottom-right, level with the song: the top of the photo (usually the face) stays free. */
 		right: 24px;
-		width: 340px;
-		max-height: calc(100% - 48px); /* grows with the list, scrolls when long */
+		bottom: 32px;
+		width: 320px;
+		max-height: calc(100% - 64px); /* expanded: grows up to the top, then scrolls */
 		display: flex;
 		flex-direction: column;
-		background: rgba(11, 12, 15, 0.72);
+		background: rgba(11, 12, 15, 0.62);
 		-webkit-backdrop-filter: blur(18px);
 		backdrop-filter: blur(18px);
 		border: 1px solid rgba(255, 255, 255, 0.06);
@@ -380,6 +391,18 @@
 		overflow-y: auto;
 		flex: 1 1 auto;
 		scrollbar-width: thin;
+	}
+	.qmore {
+		min-height: 44px;
+		margin: 0 6px 6px;
+		border-radius: 6px;
+		color: var(--st-text-2);
+		font-size: 13px;
+		font-weight: 600;
+	}
+	.qmore:hover {
+		color: var(--st-text);
+		background: rgba(255, 255, 255, 0.06);
 	}
 	.queue .muted {
 		padding: 0 16px;
@@ -518,7 +541,8 @@
 		.stage.withq :global(.hero .body) {
 			padding-right: 40px;
 		}
-		.queue {
+		.queue,
+		.queue.all {
 			position: static;
 			width: auto;
 			max-height: 420px;

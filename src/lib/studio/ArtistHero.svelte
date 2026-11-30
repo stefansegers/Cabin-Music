@@ -69,10 +69,16 @@
 	.img :global(img) {
 		object-position: center 22%;
 	}
+	/* Softened, not erased: you can still see what the photo/cover is. The slight scale hides
+	   the blur's soft edges. */
 	.blurred {
-		inset: -60px;
-		filter: blur(48px) saturate(1.25);
-		opacity: 0.6;
+		inset: 0;
+		filter: blur(10px) saturate(1.1);
+		transform: scale(1.06);
+		opacity: 0.8;
+	}
+	.blurred :global(img) {
+		object-position: center 30%;
 	}
 	.grad {
 		opacity: 0.55;

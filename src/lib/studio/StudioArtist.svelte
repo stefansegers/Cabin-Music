@@ -9,6 +9,7 @@
 	import Art from '$lib/components/Art.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import ArtistHero from './ArtistHero.svelte';
+	import Sources from './Sources.svelte';
 	import StudioImg from './StudioImg.svelte';
 	import type { Metadata } from '$lib/plex/types';
 	import {
@@ -157,7 +158,7 @@
 	<p class="err">{error}</p>
 {:else if a && info}
 	<article class="artist">
-		<ArtistHero {info} fallbackSquare={albums[0]?.thumb ?? null}>
+		<ArtistHero {info} fallbackSquare={albums[0]?.thumb ?? popular[0]?.parentThumb ?? null}>
 			{#if info.avatar}
 				<div class="avatar"><StudioImg src={info.avatar} w={336} /></div>
 			{/if}
@@ -223,7 +224,7 @@
 								</dl>
 							{/if}
 							{#if info.sources.length}
-								<p class="source">Bron: {info.sources.join(', ')}</p>
+								<p class="source"><Sources list={info.sources} /></p>
 							{/if}
 						</section>
 					{/if}
