@@ -204,6 +204,7 @@ async function maybeTap(): Promise<void> {
 			unavailable('could not connect the audio chain', e);
 			return;
 		}
+		c.setLoudness(songLoudness, true);
 		c.setPreset(RADIO_PRESETS[radio.preset]);
 		logEvent(`radio-modus on (${radio.preset})`);
 		refreshStatus();
@@ -224,7 +225,9 @@ export function setRadioOn(on: boolean): void {
 		return;
 	}
 	radioGesture(); // the toggle is a tap: start the AudioContext now
+	fetchLoudness();
 	if (tapped) {
+		chain?.setLoudness(songLoudness, true);
 		chain?.setPreset(RADIO_PRESETS[radio.preset]);
 		logEvent(`radio-modus on (${radio.preset})`);
 	} else if (el && (el.currentSrc || el.src) && !cleanLoad) {
@@ -246,9 +249,59 @@ export function setRadioPreset(p: RadioPresetId): void {
 	}
 }
 
-/** For the Settings meter: compressor + limiter gain reduction (dB ≥ 0) and what the AGC rider
- *  does (dB, + = up). Zeros when not processing. */
-export function radioMeter(): { reduction: number; agc: number } {
-	if (!tapped || !radio.on || !chain) return { reduction: 0, agc: 0 };
-	return { reduction: chain.reductionDb(), agc: chain.agcDb() };
+// Per-song normalize: the player tells which song plays (radioSong); its loudness comes from Plex's
+// loudness analysis (fetched by the caller, often cached already). Album mode (a gapless stream)
+// uses the album's loudness, so a gapless album or mix CD keeps its own dynamics between tracks.
+let songLoudness: number | null = null;
+let songKey = '';
+let songFetch: (() => Promise<number | null>) | null = null;
+let fetched = ''; // song whose loudness was asked for
+
+/** A new song starts (or, in a gapless stream, the next track of it). `loudness` resolves to Plex's
+ *  measurement in LUFS, or null. Only fetched while Radio-modus is on. */
+export function radioSong(key: string, loudness: () => Promise<number | null>): void {
+	if (key === songKey) return;
+	songKey = key;
+	songLoudness = null;
+	songFetch = loudness;
+	fetched = '';
+	chain?.setLoudness(null, true); // until the measurement is in: assume a loud master
+	fetchLoudness();
+}
+
+function fetchLoudness() {
+	if (!radio.on || broken || !songFetch || fetched === songKey) return;
+	const key = (fetched = songKey);
+	void songFetch()
+		.catch(() => null)
+		.then((l) => {
+			if (songKey !== key) return;
+			songLoudness = l;
+			chain?.setLoudness(l, false);
+		});
+}
+
+/** The listener jumped within the song: the rider measures afresh. */
+export function radioSeeked(): void {
+	chain?.seeked();
+}
+
+export type RadioMeter = {
+	reduction: number; // multiband (busiest band) + limiter gain reduction (dB ≥ 0)
+	limiter: number; // limiter alone (dB ≥ 0)
+	agc: number; // rider (dB, + = up)
+	input: number; // normalize + rider: gain before the chain (dB)
+	peak: number; // output peak over the last ~0.17 s (dBFS, -Infinity = silent)
+};
+
+/** For the Settings meter. Zeros (peak -Infinity) when not processing. */
+export function radioMeter(): RadioMeter {
+	if (!tapped || !radio.on || !chain) return { reduction: 0, limiter: 0, agc: 0, input: 0, peak: -Infinity };
+	return {
+		reduction: chain.reductionDb(),
+		limiter: chain.limiterDb(),
+		agc: chain.agcDb(),
+		input: chain.inputGainDb(),
+		peak: chain.outputPeakDb()
+	};
 }

@@ -65,18 +65,18 @@ export function transitionFrom(startRamp: unknown, endRamp: unknown): Transition
 	return { cutBefore, fadeBefore, leadIn };
 }
 
-const cache = new Map<string, Promise<Transition | null>>();
+/** The audio stream info Plex's loudness analysis left on a track (null when it has none). */
+type AudioStream = { startRamp?: string; endRamp?: string; loudness?: string; albumGain?: string };
 
-/** A track's transition points (cached; null when Plex has no loudness data for it). */
-export function getTransition(ratingKey: string | undefined): Promise<Transition | null> {
-	if (!ratingKey) return Promise.resolve(null);
+const cache = new Map<string, Promise<AudioStream | null>>();
+
+function audioStream(ratingKey: string): Promise<AudioStream | null> {
 	let p = cache.get(ratingKey);
 	if (!p) {
 		p = serverFetch<any>(`/library/metadata/${ratingKey}`, { query: { includeLoudnessRamps: 1 } })
 			.then((data) => {
 				const streams: any[] = data?.MediaContainer?.Metadata?.[0]?.Media?.[0]?.Part?.[0]?.Stream ?? [];
-				const s = streams.find((x) => x.streamType === 2);
-				return s && (s.startRamp || s.endRamp) ? transitionFrom(s.startRamp, s.endRamp) : null;
+				return (streams.find((x) => x.streamType === 2) as AudioStream | undefined) ?? null;
 			})
 			.catch(() => {
 				cache.delete(ratingKey); // try again next time
@@ -86,4 +86,28 @@ export function getTransition(ratingKey: string | undefined): Promise<Transition
 		if (cache.size > 300) cache.delete(cache.keys().next().value!);
 	}
 	return p;
+}
+
+/** A track's transition points (cached; null when Plex has no loudness data for it). */
+export function getTransition(ratingKey: string | undefined): Promise<Transition | null> {
+	if (!ratingKey) return Promise.resolve(null);
+	return audioStream(ratingKey).then((s) =>
+		s && (s.startRamp || s.endRamp) ? transitionFrom(s.startRamp, s.endRamp) : null
+	);
+}
+
+/** Plex's ReplayGain-style gains are relative to -18 LUFS: loudness = -18 - gain (checked against
+ *  its own `loudness` field: "I Want It That Way", gain -8.80 ↔ loudness -9.20 LUFS). */
+const GAIN_REFERENCE_LUFS = -18;
+
+/** A track's integrated loudness (LUFS) from Plex's analysis, or with `album` that of its whole
+ *  album; null when Plex hasn't measured it. Cached (the same request as getTransition). */
+export function getLoudness(ratingKey: string | undefined, album = false): Promise<number | null> {
+	if (!ratingKey) return Promise.resolve(null);
+	return audioStream(ratingKey).then((s) => {
+		const num = (v: unknown) => (typeof v === 'string' || typeof v === 'number') && v !== '' && Number.isFinite(+v) ? +v : null;
+		const albumGain = num(s?.albumGain);
+		if (album && albumGain !== null) return GAIN_REFERENCE_LUFS - albumGain;
+		return num(s?.loudness);
+	});
 }

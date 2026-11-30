@@ -12,7 +12,7 @@ import { bitrateFor } from '$lib/stores/quality.svelte';
 import { session } from '$lib/stores/session.svelte';
 import { dropLocalStream } from '$lib/plex/localStream';
 import { cachedTagGroups, groupForTag } from '$lib/plex/tags';
-import { getTransition, type Transition } from '$lib/plex/transitions';
+import { getLoudness, getTransition, type Transition } from '$lib/plex/transitions';
 import { mixReleaseOf, withoutMixes } from '$lib/plex/mixes.svelte';
 import {
 	getArtistStationKey,
@@ -26,7 +26,7 @@ import { getSonicallySimilar, getMetadata, getGenreTracksShuffled, getAll, TYPE 
 import { readJSON, writeJSON } from '$lib/plex/storage';
 import { STORAGE_PREFIX } from '$lib/plex/config';
 import { logEvent } from '$lib/stores/debug.svelte';
-import { bindRadio, radioCorsRetry, radioGesture } from '$lib/stores/radio.svelte';
+import { bindRadio, radioCorsRetry, radioGesture, radioSeeked, radioSong } from '$lib/stores/radio.svelte';
 import {
 	prefetch,
 	takePrefetched,
@@ -327,6 +327,7 @@ function el(): HTMLAudioElement | null {
 		if (!loadAt && !waitAt) waitAt = Date.now();
 	});
 	a.addEventListener('seeked', () => {
+		radioSeeked(); // Radio-modus: the level rider measures afresh
 		if (seekAt) logEvent(`seek ready after ${Date.now() - seekAt}ms${isPrefetchUrl(a.src) ? ' (read-ahead)' : ''}${vis()}`);
 		seekAt = 0;
 	});
@@ -534,6 +535,7 @@ function onStreamTime(abs: number) {
 			void reportTimeline(prevTrack.ratingKey, 'stopped', d, d);
 		}
 		player.index = i;
+		radioSongOf(hit.seg.track, true);
 		logEvent(`gapless → "${hit.seg.track.title}"${vis()}`);
 		setNowPlayingMetadata(hit.seg.track);
 		persist();
@@ -612,6 +614,13 @@ function maybePrefetch() {
 	if (url && !url.includes('/transcode/')) prefetch(nxt, url);
 }
 
+/** Radio-modus normalize: tell it which song plays and where its loudness comes from. In a gapless
+ *  stream the album's loudness is used (one level for the whole album, so a mix CD doesn't jump). */
+function radioSongOf(track: Metadata, inStream: boolean) {
+	const key = inStream ? `album:${releaseOf(track) || track.ratingKey}` : `track:${track.ratingKey}`;
+	radioSong(key, () => getLoudness(track.ratingKey, inStream));
+}
+
 function load(track: Metadata, autoplay: boolean, startAtS?: number) {
 	const a = el();
 	if (!a) return;
@@ -620,6 +629,7 @@ function load(track: Metadata, autoplay: boolean, startAtS?: number) {
 	plan = null;
 	const startAt = startAtS ?? resumePointMs(track) / 1000;
 	if (startStream(a, track, startAt)) {
+		radioSongOf(track, true);
 		cancelPrefetch();
 		releasePlaying();
 		leadInFor = null;
@@ -664,6 +674,7 @@ function load(track: Metadata, autoplay: boolean, startAtS?: number) {
 		applyLeadIn(a, track);
 	}
 	planSmooth(track);
+	radioSongOf(track, false);
 	// Publish the new track's timeline now, from Plex's duration, before anything plays. The position
 	// must never be unset while two elements are playing: Chromium ≤150 answers that by wiping the
 	// title and artwork from the system's media controls.

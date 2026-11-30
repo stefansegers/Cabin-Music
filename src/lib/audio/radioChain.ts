@@ -1,11 +1,14 @@
 // Radio-modus effect chain (Tone.js). Loaded on demand (dynamic import) the first time Radio-modus
 // is used, so Tone.js never costs anything when the mode stays off.
 //
-//            ┌──────────────────── dry (true bypass) ─────────────────────┐
-//   input ───┤                                                             ├──► output
-//            └─ agc rider → multiband (+ eq per band) → makeup → limiter → trim → safety clip ── wet
-//                  ▲
-//   input → K-weighting → analyser (side chain: measures loudness for the rider, not in the signal)
+//            ┌──────────────────────── dry (true bypass) ──────────────────────────┐
+//   input ───┤                                                                      ├──► output
+//            └─ norm → rider → multiband (+ eq per band) → makeup → limiter → trim → safety clip ─┬─ wet
+//                  │      ▲                                                                       │
+//                  └─ K-weighting → analyser (side chain: loudness for the rider)   output meter ◄┘
+//
+// norm is a fixed gain per song from Plex's loudness measurement (setLoudness); the rider only fixes
+// what is left, within a few dB (see radioPresets.ts).
 //
 // The multiband is built here, NOT with Tone.MultibandCompressor/EQ3: their band split
 // (Tone.MultibandSplit) uses 12 dB/oct filters that are summed back in phase opposition. Measured
@@ -24,7 +27,15 @@
 // switches ramp (RAMP_S), so nothing clicks.
 
 import { Context, setContext, connect, Compressor, Gain, Limiter } from 'tone';
-import { AGC_GATE_DB, AGC_TICK_MS, LIMITER, RAMP_S, type CompSettings, type RadioPreset } from './radioPresets';
+import {
+	ASSUMED_LOUDNESS_DB,
+	RAMP_S,
+	RIDER_GATE_DB,
+	RIDER_LEARN_S,
+	RIDER_TICK_MS,
+	type CompSettings,
+	type RadioPreset
+} from './radioPresets';
 import { autoMakeupDb } from './compressorCurve';
 
 type RampableParam = {
@@ -48,6 +59,7 @@ export class RadioChain {
 	private raw: BaseAudioContext;
 	private dry: GainNode;
 	private wet: GainNode;
+	private norm: GainNode;
 	private rider: GainNode;
 	private sideIn: BiquadFilterNode;
 	private analyser: AnalyserNode;
@@ -60,12 +72,17 @@ export class RadioChain {
 	private limiterComp: Compressor;
 	private trim: Gain<'decibels'>;
 	private clip: WaveShaperNode;
+	private outMeter: AnalyserNode;
+	private outBuf: Float32Array<ArrayBuffer>;
 	private preset: RadioPreset | null = null;
 	private wetConnected = false;
 	private unplugTimer: ReturnType<typeof setTimeout> | null = null;
 	private tickTimer: ReturnType<typeof setInterval> | null = null;
-	private power = 0; // smoothed loudness (mean square); 0 = nothing measured yet
+	private blocks: number[] = []; // mean square of each measured block, the last windowS seconds
+	private heard = 0; // blocks above the gate since the last reset
 	private riderDb = 0;
+	private loudness: number | null = null; // Plex's measurement of the current song (LUFS)
+	private normDb = 0;
 	private autoTick: boolean;
 
 	/** `autoTick: false` lets a test drive the rider itself (offline rendering has no real time). */
@@ -85,8 +102,11 @@ export class RadioChain {
 		this.input.connect(this.dry).connect(this.output);
 		this.wet.connect(this.output);
 
-		// AGC: the rider gain, and the K-weighted (BS.1770) loudness side chain that steers it.
+		// Per-song normalize, then the rider gain, and the K-weighted (BS.1770) loudness side chain
+		// that steers the rider (it hears the song after the normalize).
+		this.norm = raw.createGain();
 		this.rider = raw.createGain();
+		this.norm.connect(this.rider);
 		this.sideIn = raw.createBiquadFilter();
 		this.sideIn.type = 'highshelf';
 		this.sideIn.frequency.value = 1682;
@@ -99,29 +119,35 @@ export class RadioChain {
 		this.analyser.fftSize = 2048;
 		this.buf = new Float32Array(this.analyser.fftSize);
 		this.sideIn.connect(hp).connect(this.analyser);
+		this.norm.connect(this.sideIn);
 
 		this.makeup = new Gain(0, 'decibels');
 		this.bands = this.buildMultiband(raw); // feeds this.makeup, so it comes after it
-		this.limiter = new Limiter(-1);
+		this.limiter = new Limiter(-2);
 		// Tone.Limiter is a Compressor with Tone's default 30 dB soft knee, which makes it a gentle
 		// compressor rather than a ceiling. Its input IS that compressor: make the knee hard.
+		// (Attack/release come from the preset.)
 		this.limiterComp = this.limiter.input as unknown as Compressor;
 		this.limiterComp.knee.value = 0;
-		this.limiterComp.attack.value = LIMITER.attack;
-		this.limiterComp.release.value = LIMITER.release;
 		this.trim = new Gain(0, 'decibels');
 		// Safety net after the limiter. A Web Audio "limiter" is a 20:1 compressor, so a hard-driven
-		// transient still overshoots its ceiling (measured: up to +0.45 dBFS). This curve is exactly
-		// linear up to the ceiling and only rounds off what gets past it, never above -0.2 dBFS.
+		// transient still overshoots its ceiling. This curve is exactly linear up to clip.kneeDb and
+		// only rounds off what gets past it, never above clip.maxDb. Oversampled 4×, so the rounding
+		// adds no aliasing and no peaks between the samples (without it, measured true peaks reached
+		// +1.3 dBFS: those clip later on, when the OS resamples to 48 kHz or in the DAC).
 		this.clip = raw.createWaveShaper();
-		// No oversampling: its interpolation filter rings and itself pushed peaks back over 0 dBFS
-		// (measured +0.19). It only ever touches rare overshoots, so aliasing is not an issue.
-		this.clip.oversample = 'none';
-		this.setCeiling(-1);
+		this.clip.oversample = '4x';
+		this.setClip(-1, -0.6);
+		// Output peak meter (Settings). 8192 samples ≈ 0.17 s: longer than the meter's poll interval,
+		// so no peak slips between two reads.
+		this.outMeter = raw.createAnalyser();
+		this.outMeter.fftSize = 8192;
+		this.outBuf = new Float32Array(this.outMeter.fftSize);
 
 		this.makeup.chain(this.limiter, this.trim);
 		this.trim.connect(this.clip);
 		this.clip.connect(this.wet);
+		this.clip.connect(this.outMeter);
 	}
 
 	/** Turn processing on with this preset (ramped), or off (null): a ramp to the dry path, then the
@@ -139,27 +165,65 @@ export class RadioChain {
 			this.unplugTimer = setTimeout(() => {
 				this.unplugTimer = null;
 				if (this.preset || !this.wetConnected) return;
-				this.input.disconnect(this.rider);
-				this.input.disconnect(this.sideIn);
+				this.input.disconnect(this.norm);
 				this.wetConnected = false;
 			}, (RAMP_S + 0.05) * 1000);
 			return;
 		}
 		if (!this.wetConnected) {
-			this.input.connect(this.rider);
-			this.input.connect(this.sideIn);
+			this.input.connect(this.norm);
 			this.wetConnected = true;
 		}
 		// Coming from bypass the wet branch is silent: set its values at once, then crossfade.
 		// Switching between presets while processing: ramp every parameter.
-		this.apply(p, this.preset ? RAMP_S : 0);
+		const fromBypass = !this.preset;
+		this.apply(p, fromBypass ? 0 : RAMP_S);
 		this.preset = p;
+		this.applyNorm(fromBypass ? 0 : 0.3);
+		if (fromBypass) this.resetRider(true);
 		this.fade(this.dry.gain, 0);
 		this.fade(this.wet.gain, 1);
-		if (this.autoTick && !this.tickTimer) this.tickTimer = setInterval(() => this.tick(), AGC_TICK_MS);
+		if (this.autoTick && !this.tickTimer) this.tickTimer = setInterval(() => this.tick(), RIDER_TICK_MS);
 	}
 
-	/** One AGC step: measure the input loudness, steer the rider toward the target. */
+	/** Plex's measured loudness of the song now playing (LUFS), or null when unknown. `newSong`: a new
+	 *  song starts (the rider starts over); false = the measurement arrived late for the same song. */
+	setLoudness(lufs: number | null, newSong: boolean): void {
+		this.loudness = lufs !== null && Number.isFinite(lufs) ? lufs : null;
+		if (!this.preset) return;
+		this.applyNorm(newSong ? 0.05 : 0.3);
+		if (newSong) this.resetRider(true);
+	}
+
+	/** After a seek: measure afresh (the gain stays where it is until the rider knows the new spot). */
+	seeked(): void {
+		if (this.preset) this.resetRider(false);
+	}
+
+	private applyNorm(timeConstant: number): void {
+		const p = this.preset;
+		if (!p) return;
+		const lufs = this.loudness ?? ASSUMED_LOUDNESS_DB;
+		this.normDb = Math.max(-p.norm.maxCutDb, Math.min(p.norm.maxBoostDb, p.norm.targetDb - lufs));
+		const now = this.raw.currentTime;
+		this.norm.gain.cancelScheduledValues(now);
+		if (timeConstant <= 0) this.norm.gain.value = dbToGain(this.normDb);
+		else this.norm.gain.setTargetAtTime(dbToGain(this.normDb), now, timeConstant);
+	}
+
+	/** Forget the measured loudness. `toUnity`: also glide the rider back to 0 dB (new song). */
+	private resetRider(toUnity: boolean): void {
+		this.blocks = [];
+		this.heard = 0;
+		if (!toUnity) return;
+		this.riderDb = 0;
+		const now = this.raw.currentTime;
+		this.rider.gain.cancelScheduledValues(now);
+		this.rider.gain.setTargetAtTime(1, now, 0.05);
+	}
+
+	/** One rider step: measure the (normalized) input loudness over the last windowS seconds and
+	 *  steer the rider toward the target. */
 	tick(): void {
 		const p = this.preset;
 		if (!p) return;
@@ -168,15 +232,20 @@ export class RadioChain {
 		for (let i = 0; i < this.buf.length; i++) sum += this.buf[i] * this.buf[i];
 		// The analyser hears the L/R average; +3 dB makes that read like LUFS for typical music.
 		const ms = sum / this.buf.length;
-		const blockDb = -0.691 + 10 * Math.log10(ms + 1e-12) + 3.01;
-		if (blockDb < AGC_GATE_DB) return; // silence, a pause, a fade: hold the gain where it is
-		const dt = AGC_TICK_MS / 1000;
-		this.power = this.power === 0 ? ms : this.power + (ms - this.power) * Math.min(1, dt / p.agc.timeS);
-		const loud = -0.691 + 10 * Math.log10(this.power) + 3.01;
-		const want = Math.max(-p.agc.maxCutDb, Math.min(p.agc.maxBoostDb, p.agc.targetDb - loud));
+		const lufs = (x: number) => -0.691 + 10 * Math.log10(x + 1e-12) + 3.01;
+		if (lufs(ms) < RIDER_GATE_DB) return; // silence, a pause, a fade: hold the gain where it is
+		const r = p.rider;
+		this.blocks.push(ms);
+		const keep = Math.max(1, Math.round((r.windowS * 1000) / RIDER_TICK_MS));
+		if (this.blocks.length > keep) this.blocks.splice(0, this.blocks.length - keep);
+		this.heard++;
+		const loud = lufs(this.blocks.reduce((a, b) => a + b, 0) / this.blocks.length);
+		let want = Math.max(-r.maxCutDb, Math.min(r.maxBoostDb, p.norm.targetDb - loud));
+		// A song's first second (often a quiet intro) may only bring the gain down, never up.
+		if (this.heard * RIDER_TICK_MS < RIDER_LEARN_S * 1000) want = Math.min(want, this.riderDb);
+		const tc = want < this.riderDb ? r.cutTimeS : r.boostTimeS;
 		this.riderDb = want;
-		// Glide between steps (no zipper noise); the slowness itself comes from the smoothing above.
-		this.rider.gain.setTargetAtTime(dbToGain(want), this.raw.currentTime, 0.25);
+		this.rider.gain.setTargetAtTime(dbToGain(want), this.raw.currentTime, tc);
 	}
 
 	/** Gain reduction of multiband (busiest band) + limiter right now (dB, ≥ 0). */
@@ -188,9 +257,32 @@ export class RadioChain {
 		return Math.max(0, band + r(this.limiter.reduction));
 	}
 
-	/** What the AGC rider does right now (dB; + = turning up, − = turning down). */
+	/** What the rider aims at right now (dB; + = turning up, − = turning down). */
 	agcDb(): number {
 		return this.preset ? this.riderDb : 0;
+	}
+
+	/** Gain before the chain: normalize + rider (dB). */
+	inputGainDb(): number {
+		return this.preset ? this.normDb + this.riderDb : 0;
+	}
+
+	/** The limiter's own gain reduction right now (dB, ≥ 0). */
+	limiterDb(): number {
+		const r = this.limiter.reduction;
+		return this.preset && Number.isFinite(r) ? Math.max(0, -r) : 0;
+	}
+
+	/** Highest output sample of the last ~0.17 s (dBFS; -Infinity when silent or off). */
+	outputPeakDb(): number {
+		if (!this.preset) return -Infinity;
+		this.outMeter.getFloatTimeDomainData(this.outBuf);
+		let peak = 0;
+		for (let i = 0; i < this.outBuf.length; i++) {
+			const a = Math.abs(this.outBuf[i]);
+			if (a > peak) peak = a;
+		}
+		return 20 * Math.log10(peak);
 	}
 
 	/** LR4 crossover + one compressor and one gain per band, summed into the make-up stage. */
@@ -275,17 +367,20 @@ export class RadioChain {
 		audio(b.mid.gain.gain, dbToGain(p.eq.midDb - autoMakeupDb(m.mid)));
 		audio(b.high.gain.gain, dbToGain(p.eq.highDb - autoMakeupDb(m.high)));
 		set(this.makeup.gain, p.makeupDb);
-		set(this.limiter.threshold, p.ceilingDb);
+		set(this.limiter.threshold, p.limiter.ceilingDb);
+		set(this.limiterComp.attack, p.limiter.attack);
+		set(this.limiterComp.release, p.limiter.release);
 		// The limiter adds a little hidden make-up too, which would push peaks above the ceiling.
-		set(this.trim.gain, -autoMakeupDb({ threshold: p.ceilingDb, knee: 0, ratio: 20 }));
-		this.setCeiling(p.ceilingDb);
+		set(this.trim.gain, -autoMakeupDb({ threshold: p.limiter.ceilingDb, knee: 0, ratio: 20 }));
+		this.setClip(p.clip.kneeDb, p.clip.maxDb);
 	}
 
-	/** Soft-clip curve: y = x up to the ceiling, then a tanh bend that never passes `max`. */
-	private setCeiling(ceilingDb: number): void {
+	/** Soft-clip curve: y = x up to the knee, then a tanh bend that never passes `max`. The curve's
+	 *  input range is ±1, and a WaveShaper holds the end values beyond it: max stays the limit. */
+	private setClip(kneeDb: number, maxDb: number): void {
 		const n = 8192;
-		const knee = Math.min(0.97, dbToGain(ceilingDb));
-		const max = dbToGain(-0.2);
+		const max = dbToGain(maxDb);
+		const knee = Math.min(max * 0.97, dbToGain(kneeDb));
 		const curve = new Float32Array(n);
 		for (let i = 0; i < n; i++) {
 			const x = (i / (n - 1)) * 2 - 1;
