@@ -12,10 +12,10 @@
 	const n = (v: number) => v.toLocaleString('nl-NL');
 </script>
 
-<div class="group">
+<div class="group" id="artiestbeelden">
 	<h2>Artiestbeelden ophalen</h2>
 	<p class="dim">
-		Haalt voor alle artiesten in je bibliotheken foto's en bio's op (TheAudioDB, Deezer) en bewaart ze, zodat
+		Haalt voor alle artiesten in je bibliotheken foto's, bio's en echte namen op (TheAudioDB, Deezer, Discogs) en bewaart ze, zodat
 		artiestpagina's meteen compleet zijn. Duurt een nacht: laat dit tabblad openstaan en de Mac aan het
 		stroomnet. Je kunt het tussendoor stoppen; hij gaat later verder waar hij was.
 	</p>

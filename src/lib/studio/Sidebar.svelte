@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import Icon from '$lib/components/Icon.svelte';
+	import { extSync } from './extSync.svelte';
+
+	const syncPct = $derived(extSync.total ? Math.floor((extSync.done / extSync.total) * 100) : 0);
 
 	const items = [
 		{ href: '/', label: 'Home', icon: 'home' },
@@ -49,6 +52,15 @@
 		{/each}
 	</ul>
 	<ul class="nav bottom">
+		{#if extSync.running}
+			<li>
+				<!-- The overnight artist-image run is busy (Settings → Artiestbeelden ophalen). -->
+				<a class="sync" href="/settings#artiestbeelden" title={extSync.waiting || extSync.current}>
+					<span class="lamp" aria-hidden="true"></span>
+					<span>Beelden ophalen · {syncPct}%</span>
+				</a>
+			</li>
+		{/if}
 		<li>
 			<a href="/settings" class:on={active('/settings')} aria-current={active('/settings') ? 'page' : undefined}>
 				<Icon name="settings" size={20} /><span>Instellingen</span>
@@ -122,6 +134,35 @@
 	}
 	.nav a.on :global(svg) {
 		color: var(--accent);
+	}
+
+	.nav a.sync {
+		font-size: 13px;
+		color: var(--st-text-2);
+		gap: 12px;
+	}
+	.lamp {
+		flex: 0 0 auto;
+		width: 8px;
+		height: 8px;
+		margin: 0 6px;
+		border-radius: 50%;
+		background: var(--accent);
+		box-shadow: 0 0 0 0 var(--accent);
+		animation: pulse 1.8s ease-out infinite;
+	}
+	@keyframes pulse {
+		0% {
+			box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+		}
+		100% {
+			box-shadow: 0 0 0 8px transparent;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.lamp {
+			animation: none;
+		}
 	}
 
 	/* Narrow: the sidebar becomes a bar above the content. */
