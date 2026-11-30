@@ -24,10 +24,18 @@ export interface Fact {
 }
 
 export interface ArtistInfo {
+	/** Plex artist (or a stub with only a title when the artist isn't in the library). */
 	artist: Metadata;
+	name: string;
+	/** MusicBrainz id from Plex's Guid list, for exact lookups elsewhere. */
+	mbid: string | null;
 	/** Wide background image (Plex `art` path or an absolute URL from another source). */
 	heroArt: string | null;
-	/** Four corner colours (hex, no #) for a gradient when there is no hero image. */
+	/** A square photo/cover to show blurred when there is no wide image. */
+	square: string | null;
+	/** Round portrait. */
+	avatar: string | null;
+	/** Four corner colours (hex, no #) for a gradient when there is no image at all. */
 	blur: { topLeft: string; topRight: string; bottomLeft: string; bottomRight: string } | null;
 	bio: string;
 	genres: string[];
@@ -35,19 +43,26 @@ export interface ArtistInfo {
 	country: string | null;
 	similarNames: string[];
 	credits: Credit[];
-	/** Where the about-text and facts come from, shown small under the About block. */
+	/** Where the about-text, facts and images come from, shown small under the About block. */
 	sources: string[];
 }
 
 /** Plex image transcoder only does Plex paths; other sources give absolute URLs. */
 export const isAbsolute = (p: string | null | undefined): boolean => !!p && /^https?:\/\//.test(p);
 
-export async function getArtistInfo(key: string, signal?: AbortSignal): Promise<ArtistInfo | null> {
-	const m = (await getMetadata(key, signal)) as any;
-	if (!m) return null;
-	const base: ArtistInfo = {
+function mbidOf(m: any): string | null {
+	const g = (Array.isArray(m?.Guid) ? m.Guid : []).find((x: any) => /^mbid:\/\//.test(x?.id ?? ''));
+	return g ? String(g.id).slice('mbid://'.length) : null;
+}
+
+function fromPlex(m: any): ArtistInfo {
+	return {
 		artist: m,
+		name: m.title ?? '',
+		mbid: mbidOf(m),
 		heroArt: m.art ?? null,
+		square: m.thumb ?? null,
+		avatar: m.thumb ?? null,
 		blur: m.UltraBlurColors ?? null,
 		bio: (m.summary ?? '').trim(),
 		genres: tags(m.Genre),
@@ -55,9 +70,19 @@ export async function getArtistInfo(key: string, signal?: AbortSignal): Promise<
 		country: tags(m.Country)[0] ?? null,
 		similarNames: tags(m.Similar),
 		credits: [],
-		sources: m.summary || m.Country || m.Similar ? ['Plex (online metadata)'] : []
+		sources: m.summary || m.Country || m.Similar ? ['Plex'] : []
 	};
-	return enrichArtist(base, signal);
+}
+
+export async function getArtistInfo(key: string, signal?: AbortSignal): Promise<ArtistInfo | null> {
+	const m = (await getMetadata(key, signal)) as any;
+	if (!m) return null;
+	return enrichArtist(fromPlex(m), signal);
+}
+
+/** Info for an artist known only by name (a compilation track's own artist that has no Plex page). */
+export async function getArtistInfoByName(name: string, signal?: AbortSignal): Promise<ArtistInfo> {
+	return enrichArtist(fromPlex({ ratingKey: '', type: 'artist', title: name }), signal);
 }
 
 /** Lowercased title without bracketed suffixes: "In the Air Tonight (2015 Remaster)" → "in the air tonight". */

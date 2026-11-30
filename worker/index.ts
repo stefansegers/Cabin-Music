@@ -15,6 +15,8 @@
 // a cookie or shipped to the client. Rotating the secret invalidates every existing cookie. The
 // static SPA shell is always served (it holds no secrets); it just can't reach Plex until unlocked.
 
+import { handleExtArtist } from './extinfo';
+
 interface Env {
 	ASSETS: { fetch: (request: Request) => Promise<Response> };
 	/** Optional shared passphrase. When set, /plex + /img require the cabin_auth cookie. */
@@ -28,6 +30,8 @@ interface Env {
 	};
 	/** Plex account id that inherits the pre-per-user shared pins (`state:pins`) on first load. */
 	PINS_LEGACY_OWNER?: string;
+	/** Optional personal TheAudioDB key (secret). Without it the free test key is used. */
+	AUDIODB_KEY?: string;
 }
 
 // ── Synced state (/state/<name>) ────────────────────────────────────────────────────────────────
@@ -346,6 +350,14 @@ export default {
 
 		if (url.pathname.startsWith('/state/')) {
 			return handleState(request, env, url.pathname.slice('/state/'.length));
+		}
+
+		if (url.pathname === '/ext/artist') {
+			// Extra artist images/bio for the Studio look (see extinfo.ts). Same gate as /plex.
+			if (!(await isAuthed(request, env))) {
+				return new Response(GATE_401_BODY, { status: 401, headers: { 'cache-control': 'no-store' } });
+			}
+			return handleExtArtist(request, env, url);
 		}
 
 		if (url.pathname === '/plex') {

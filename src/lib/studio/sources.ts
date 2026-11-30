@@ -1,39 +1,76 @@
-// Extra info sources for the Studio artist page. Plex is the base (artistInfo.ts); a source here
-// only fills what is still empty (or adds credits), so a slow or failing source never blanks Plex.
+// Extra info sources for the Studio artist pages. Plex is the base (artistInfo.ts); a source here
+// only fills what is still empty, so a slow or failing source never blanks Plex.
 //
-// Planned (not built yet):
-//  - Discogs: credits ("Producer Hugh Padgham") and labels. Needs a personal token.
-//  - fanart.tv: HD artist backgrounds (heroArt) by MusicBrainz id — Plex's `Guid` carries
-//    "mbid://…" for matched artists.
-// Both keys go in the Worker as secrets (`wrangler secret put DISCOGS_TOKEN` / `FANART_KEY`) behind
-// a same-origin route (like /img), never in this repo and never in the browser.
+//  - ext: the Worker's /ext/artist route (worker/extinfo.ts) → TheAudioDB (wide fanart, portrait,
+//    Dutch/English bio) and Deezer (square photo). Keys, if any, live in the Worker as secrets.
+//  - Planned: Discogs (credits, labels), fanart.tv (more HD backgrounds by MusicBrainz id).
 
 import type { ArtistInfo } from './artistInfo';
 
 export interface InfoSource {
-	/** Shown in the source line under the About block when it contributed something. */
-	label: string;
-	/** Return only the fields this source knows. */
-	artist(info: ArtistInfo, signal?: AbortSignal): Promise<Partial<ArtistInfo> | null>;
+	/** Return only the fields this source knows, plus which services answered. */
+	artist(info: ArtistInfo, signal?: AbortSignal): Promise<(Partial<ArtistInfo> & { from?: string[] }) | null>;
 }
 
-/** Registered sources, in priority order. Empty for now: Plex alone. */
-export const SOURCES: InfoSource[] = [];
+interface ExtArtist {
+	wide: string[];
+	thumb: string | null;
+	deezer: string | null;
+	bioNL: string | null;
+	bioEN: string | null;
+	sources: string[];
+}
 
+const extCache = new Map<string, Promise<ExtArtist | null>>();
+
+/** The Worker route only exists in the deployed app (and `wrangler dev`), not under `vite dev`. */
+const extSource: InfoSource = {
+	async artist(info, signal) {
+		if (!import.meta.env.PROD || !info.name) return null;
+		const q = new URLSearchParams({ name: info.name });
+		if (info.mbid) q.set('mbid', info.mbid);
+		const k = q.toString();
+		let p = extCache.get(k);
+		if (!p) {
+			p = fetch(`/ext/artist?${k}`, { signal })
+				.then((r) => (r.ok ? (r.json() as Promise<ExtArtist>) : null))
+				.catch(() => null);
+			extCache.set(k, p);
+			p.then((v) => v || extCache.delete(k)); // retry misses caused by errors next time
+		}
+		const x = await p;
+		if (!x) return null;
+		return {
+			heroArt: x.wide[0] ?? null,
+			avatar: x.thumb ?? x.deezer ?? null,
+			square: x.deezer ?? x.thumb ?? null,
+			// Dutch bio wins over Plex's English one; English only when there is nothing else.
+			bio: x.bioNL ?? (info.bio ? undefined : (x.bioEN ?? undefined)),
+			from: x.sources
+		};
+	}
+};
+
+export const SOURCES: InfoSource[] = [extSource];
+
+/** Fill the gaps in `base` from the sources. */
 export async function enrichArtist(base: ArtistInfo, signal?: AbortSignal): Promise<ArtistInfo> {
 	let info = base;
 	for (const src of SOURCES) {
 		try {
 			const add = await src.artist(info, signal);
 			if (!add) continue;
-			const merged: ArtistInfo = { ...info };
+			const m: ArtistInfo = { ...info };
 			let used = false;
-			if (!info.heroArt && add.heroArt) ((merged.heroArt = add.heroArt), (used = true));
-			if (!info.bio && add.bio) ((merged.bio = add.bio), (used = true));
-			if (!info.country && add.country) ((merged.country = add.country), (used = true));
-			if (add.credits?.length) ((merged.credits = [...info.credits, ...add.credits]), (used = true));
-			if (used) merged.sources = [...info.sources, src.label];
-			info = merged;
+			if (!m.heroArt && add.heroArt) ((m.heroArt = add.heroArt), (used = true));
+			if (!m.avatar && add.avatar) ((m.avatar = add.avatar), (used = true));
+			// A real photo beats a Plex album cover for the blurred fallback.
+			if (add.square && !info.artist.thumb) ((m.square = add.square), (used = true));
+			if (add.bio) ((m.bio = add.bio), (used = true)); // a Dutch bio, or English when Plex had none
+			if (add.credits?.length) ((m.credits = [...m.credits, ...add.credits]), (used = true));
+			// Credit the outside services only when something of theirs is shown.
+			if (used && add.from?.length) m.sources = [...m.sources, ...add.from.filter((s) => !m.sources.includes(s))];
+			info = m;
 		} catch {
 			/* a source failing never breaks the page */
 		}

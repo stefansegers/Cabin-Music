@@ -1,18 +1,17 @@
 <script lang="ts">
 	// Studio player bar: cover, title/artist, transport, progress in the accent colour and the
 	// active Radio-modus preset. Drives the shared player; the cover opens the shared Now Playing.
-	import { player, currentTrack, toggle, next, prev, seek, toggleExpanded } from '$lib/stores/player.svelte';
+	import { page } from '$app/state';
+	import { player, currentTrack, toggle, next, prev, seek } from '$lib/stores/player.svelte';
 	import { radio } from '$lib/stores/radio.svelte';
 	import { RADIO_PRESETS } from '$lib/audio/radioPresets';
 	import { trackArtist, trackArtistHref } from '$lib/plex/artist';
 	import Art from '$lib/components/Art.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Seekbar from '$lib/components/Seekbar.svelte';
-	import NowPlaying from '$lib/components/NowPlaying.svelte';
 
 	const track = $derived(currentTrack());
 	const artistHref = $derived(trackArtistHref(track));
-	const albumHref = $derived(track?.parentRatingKey ? `/album/${track.parentRatingKey}` : null);
 	const radioLabel = $derived(
 		radio.on && radio.status !== 'unavailable' ? RADIO_PRESETS[radio.preset].label : null
 	);
@@ -21,15 +20,16 @@
 {#if track}
 	<footer class="bar">
 		<div class="meta">
-			<button class="cover" onclick={toggleExpanded} aria-label="Open Nu aan het spelen">
+			<a
+				class="cover"
+				href="/nu"
+				aria-label="Nu aan het spelen"
+				aria-current={page.url.pathname === '/nu' ? 'page' : undefined}
+			>
 				<Art thumb={track.parentThumb ?? track.thumb} w={112} />
-			</button>
+			</a>
 			<div class="txt">
-				{#if albumHref}
-					<a class="title" href={albumHref}>{track.title}</a>
-				{:else}
-					<span class="title">{track.title}</span>
-				{/if}
+				<a class="title" href="/nu">{track.title}</a>
 				{#if artistHref}
 					<a class="artist" href={artistHref}>{trackArtist(track)}</a>
 				{:else}
@@ -65,9 +65,6 @@
 		</div>
 	</footer>
 
-	{#if player.expanded}
-		<NowPlaying />
-	{/if}
 {/if}
 
 <style>

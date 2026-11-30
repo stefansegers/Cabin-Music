@@ -8,6 +8,8 @@
 	import { studioPrefs } from '$lib/stores/studioPrefs.svelte';
 	import Art from '$lib/components/Art.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import ArtistHero from './ArtistHero.svelte';
+	import StudioImg from './StudioImg.svelte';
 	import type { Metadata } from '$lib/plex/types';
 	import {
 		getArtistInfo,
@@ -84,13 +86,6 @@
 	}
 
 	const a = $derived(info?.artist ?? null);
-	const showHero = $derived(!!info?.heroArt && studioPrefs.showHero);
-	const blurBg = $derived.by(() => {
-		const b = info?.blur;
-		if (!b) return '';
-		return `radial-gradient(at 0% 0%, #${b.topLeft} 0, transparent 60%), radial-gradient(at 100% 0%, #${b.topRight} 0, transparent 60%), radial-gradient(at 0% 100%, #${b.bottomLeft} 0, transparent 60%), radial-gradient(at 100% 100%, #${b.bottomRight} 0, transparent 60%)`;
-	});
-
 	const trackCount = $derived(albums.reduce((n, al) => n + (al.leafCount ?? 0), 0));
 	const statLine = $derived.by(() => {
 		const parts: string[] = [];
@@ -162,35 +157,27 @@
 	<p class="err">{error}</p>
 {:else if a && info}
 	<article class="artist">
-		<header class="hero" class:wide={showHero} class:flat={!showHero}>
-			{#if showHero}
-				<div class="hero-img"><Art thumb={info.heroArt} w={1920} h={1080} /></div>
-			{:else if blurBg}
-				<div class="hero-blur" style="background: {blurBg}"></div>
+		<ArtistHero {info} fallbackSquare={albums[0]?.thumb ?? null}>
+			{#if info.avatar}
+				<div class="avatar"><StudioImg src={info.avatar} w={336} /></div>
 			{/if}
-			<div class="hero-fade"></div>
-			<div class="hero-body">
-				{#if a.thumb}
-					<div class="avatar"><Art thumb={a.thumb} w={336} /></div>
-				{/if}
-				<div class="hero-text">
-					<p class="kicker">Artiest</p>
-					<h1>{a.title}</h1>
-					{#if statLine}<p class="stats">{statLine}</p>{/if}
-					<div class="actions">
-						<button class="btn fill" onclick={() => run('play')} disabled={!!busy}>
-							<Icon name="play" size={18} /> Afspelen
-						</button>
-						<button class="btn line" onclick={() => run('shuffle')} disabled={!!busy}>
-							<Icon name="shuffle" size={18} /> Shuffle
-						</button>
-						<button class="btn line" onclick={() => run('radio')} disabled={!!busy}>
-							<Icon name="radio" size={18} /> Artiestradio
-						</button>
-					</div>
+			<div class="hero-text">
+				<p class="kicker">Artiest</p>
+				<h1>{a.title}</h1>
+				{#if statLine}<p class="stats">{statLine}</p>{/if}
+				<div class="actions">
+					<button class="btn fill" onclick={() => run('play')} disabled={!!busy}>
+						<Icon name="play" size={18} /> Afspelen
+					</button>
+					<button class="btn line" onclick={() => run('shuffle')} disabled={!!busy}>
+						<Icon name="shuffle" size={18} /> Shuffle
+					</button>
+					<button class="btn line" onclick={() => run('radio')} disabled={!!busy}>
+						<Icon name="radio" size={18} /> Artiestradio
+					</button>
 				</div>
 			</div>
-		</header>
+		</ArtistHero>
 
 		<div class="body">
 			{#if popular.length || showAbout}
@@ -298,45 +285,6 @@
 		margin: 0 0 16px;
 	}
 
-	/* Hero */
-	.hero {
-		position: relative;
-		display: flex;
-		align-items: flex-end;
-		overflow: hidden;
-	}
-	.hero.wide {
-		height: 460px;
-	}
-	.hero.flat {
-		min-height: 340px;
-	}
-	.hero-img,
-	.hero-blur {
-		position: absolute;
-		inset: 0;
-	}
-	.hero-blur {
-		opacity: 0.55;
-	}
-	.hero-img :global(img) {
-		object-position: center 25%;
-	}
-	.hero-fade {
-		position: absolute;
-		inset: 0;
-		background:
-			linear-gradient(to bottom, rgba(11, 12, 15, 0) 0%, rgba(11, 12, 15, 0.35) 50%, #0b0c0f 100%),
-			linear-gradient(to right, rgba(11, 12, 15, 0.55) 0%, rgba(11, 12, 15, 0) 60%);
-	}
-	.hero-body {
-		position: relative;
-		display: flex;
-		align-items: flex-end;
-		gap: 28px;
-		padding: 0 40px 32px;
-		width: 100%;
-	}
 	.avatar {
 		flex: 0 0 auto;
 		width: 168px;
@@ -653,15 +601,6 @@
 		}
 	}
 	@media (max-width: 699px) {
-		.hero.wide {
-			height: 380px;
-		}
-		.hero-body {
-			flex-direction: column;
-			align-items: flex-start;
-			gap: 14px;
-			padding: 0 20px 24px;
-		}
 		.avatar {
 			width: 112px;
 			height: 112px;
