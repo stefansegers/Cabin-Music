@@ -10,9 +10,11 @@
 	import StudioImg from './StudioImg.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Seekbar from '$lib/components/Seekbar.svelte';
+	import { isLoved, toggleLove } from '$lib/stores/ratings.svelte';
 
 	const track = $derived(currentTrack());
 	const artistHref = $derived(trackArtistHref(track));
+	const loved = $derived(isLoved(track));
 	const radioLabel = $derived(
 		radio.on && radio.status !== 'unavailable' ? RADIO_PRESETS[radio.preset].label : null
 	);
@@ -37,6 +39,16 @@
 					<span class="artist">{trackArtist(track)}</span>
 				{/if}
 			</div>
+			<button
+				class="love"
+				class:on={loved}
+				onclick={() => toggleLove(track)}
+				aria-pressed={loved}
+				aria-label={loved ? 'Niet meer leuk' : 'Leuk'}
+				title={loved ? 'Niet meer leuk' : 'Leuk'}
+			>
+				<Icon name={loved ? 'heart-filled' : 'heart'} size={20} />
+			</button>
 		</div>
 
 		<div class="center">
@@ -121,6 +133,22 @@
 	a.title:hover,
 	a.artist:hover {
 		text-decoration: underline;
+	}
+	.love {
+		flex: 0 0 auto;
+		width: 40px;
+		height: 40px;
+		border-radius: 999px;
+		display: grid;
+		place-items: center;
+		color: var(--st-text-2);
+	}
+	.love:hover {
+		color: var(--st-text);
+		background: var(--st-surface-2);
+	}
+	.love.on {
+		color: var(--accent);
 	}
 	.center {
 		display: flex;

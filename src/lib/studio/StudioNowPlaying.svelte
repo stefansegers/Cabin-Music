@@ -14,6 +14,7 @@
 	import { studioCover } from './extCover.svelte';
 	import StudioImg from './StudioImg.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import { isLoved, toggleLove } from '$lib/stores/ratings.svelte';
 	import type { Metadata } from '$lib/plex/types';
 	import ArtistHero from './ArtistHero.svelte';
 	import Sources from './Sources.svelte';
@@ -24,6 +25,7 @@
 
 	const track = $derived(currentTrack());
 	const artistName = $derived(trackArtist(track));
+	const loved = $derived(isLoved(track));
 	let info = $state<ArtistInfo | null>(null);
 	let artistKey = $state<string | null>(null);
 	let album = $state<any>(null);
@@ -205,6 +207,16 @@
 							<Icon name={player.playing ? 'pause' : 'play'} size={24} />
 						</button>
 						<button class="ctl" onclick={() => next()} aria-label="Volgende"><Icon name="next" size={22} /></button>
+						<button
+							class="ctl love"
+							class:on={loved}
+							onclick={() => toggleLove(track)}
+							aria-pressed={loved}
+							aria-label={loved ? 'Niet meer leuk' : 'Leuk'}
+							title={loved ? 'Niet meer leuk' : 'Leuk'}
+						>
+							<Icon name={loved ? 'heart-filled' : 'heart'} size={22} />
+						</button>
 						<div class="seek">
 							<Seekbar current={player.currentTime} duration={player.duration} onseek={seek} />
 						</div>
@@ -462,6 +474,9 @@
 		flex: 1 1 auto;
 		min-width: 0;
 		margin-left: 14px;
+	}
+	.love.on {
+		color: var(--accent);
 	}
 	.actions {
 		display: flex;
