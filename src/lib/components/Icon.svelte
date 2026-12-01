@@ -18,6 +18,10 @@
 	{:else if name === 'artist'}
 		<path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" />
 		<path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" />
+	{:else if name === 'track'}
+		<path d="M9 18V5l11-2v13" />
+		<circle cx="6" cy="18" r="3" />
+		<circle cx="17" cy="16" r="3" />
 	{:else if name === 'album'}
 		<circle cx="12" cy="12" r="9" />
 		<circle cx="12" cy="12" r="2.4" />

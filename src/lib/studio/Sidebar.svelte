@@ -10,6 +10,7 @@
 		{ href: '/search', label: 'Zoeken', icon: 'search' },
 		{ href: '/artists', label: 'Artiesten', icon: 'artist' },
 		{ href: '/albums', label: 'Albums', icon: 'album' },
+		{ href: '/tracks', label: 'Nummers', icon: 'track' },
 		{ href: '/mixes', label: 'Mixes', icon: 'queue' },
 		{ href: '/playlists', label: 'Afspeellijsten', icon: 'playlist' },
 		{ href: '/radio', label: 'Radio', icon: 'radio' }

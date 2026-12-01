@@ -2,21 +2,24 @@
 	import { activeSection } from '$lib/stores/library.svelte';
 	import { getAll, TYPE } from '$lib/plex/library';
 	import VirtualGrid from '$lib/components/VirtualGrid.svelte';
+	import ListFilter from '$lib/components/ListFilter.svelte';
+	import { listFilter } from '$lib/stores/listFilter.svelte';
 	import type { PageResult } from '$lib/plex/types';
 
 	const section = $derived(activeSection());
 
-	function makeLoad(sectionId: string) {
+	function makeLoad(sectionId: string, title: string) {
 		return (start: number, size: number): Promise<PageResult> =>
-			getAll(sectionId, { type: TYPE.album, start, size, sort: 'titleSort:asc' });
+			getAll(sectionId, { type: TYPE.album, start, size, sort: 'titleSort:asc', title });
 	}
 </script>
 
 <section class="page">
 	<h1>Albums</h1>
+	<ListFilter bind:value={listFilter.albums} placeholder="Filter" />
 	{#if section}
-		{#key section.key}
-			<VirtualGrid load={makeLoad(section.key)} />
+		{#key `${section.key}|${listFilter.albums}`}
+			<VirtualGrid load={makeLoad(section.key, listFilter.albums)} />
 		{/key}
 	{/if}
 </section>

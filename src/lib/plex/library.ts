@@ -65,15 +65,30 @@ export async function getHubs(sectionId: string, count = 12, signal?: AbortSigna
 /** Paginated list of a section's artists(8)/albums(9)/tracks(10). */
 export async function getAll(
 	sectionId: string,
-	opts: { type: number; start?: number; size?: number; sort?: string },
+	opts: { type: number; start?: number; size?: number; sort?: string; /** title contains this */ title?: string },
 	signal?: AbortSignal
 ): Promise<PageResult> {
-	const { type, start = 0, size = 60, sort = 'titleSort:asc' } = opts;
+	const { type, start = 0, size = 60, sort = 'titleSort:asc', title } = opts;
 	const data = await serverFetch<any>(`/library/sections/${sectionId}/all`, {
-		query: { type, sort, 'X-Plex-Container-Start': start, 'X-Plex-Container-Size': size },
+		query: {
+			type,
+			sort,
+			...(title ? { title } : {}),
+			'X-Plex-Container-Start': start,
+			'X-Plex-Container-Size': size
+		},
 		signal
 	});
-	return page(container(data), start);
+	const c = container(data);
+	const res = page(c, start);
+	// Should Plex leave out totalSize: "one more" while pages come back full, the exact end once a
+	// page is short. (estimated: the count isn't known yet.)
+	if (c.totalSize == null) {
+		const full = res.items.length >= size;
+		res.totalSize = start + res.items.length + (full ? 1 : 0);
+		if (full) res.estimated = true;
+	}
+	return res;
 }
 
 /** Loved tracks (userRating = 10 / 5 stars) in a section — for the Home "Loved" row. */

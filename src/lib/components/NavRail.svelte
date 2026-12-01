@@ -7,6 +7,7 @@
 		{ href: '/', label: 'Home', icon: 'home', tab: true },
 		{ href: '/artists', label: 'Artists', icon: 'artist', tab: false },
 		{ href: '/albums', label: 'Albums', icon: 'album', tab: false },
+		{ href: '/tracks', label: 'Tracks', icon: 'track', tab: false },
 		{ href: '/playlists', label: 'Playlists', icon: 'playlist', tab: true },
 		{ href: '/folders', label: 'Folders', icon: 'folder', tab: true },
 		{ href: '/genres', label: 'Genres', icon: 'genre', tab: true },

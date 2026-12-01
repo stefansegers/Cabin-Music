@@ -116,4 +116,6 @@ export interface PageResult {
 	items: Metadata[];
 	totalSize: number;
 	offset: number;
+	/** totalSize is a lower bound (filtered lists: Plex doesn't count them). */
+	estimated?: boolean;
 }
