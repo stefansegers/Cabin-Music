@@ -120,6 +120,19 @@ async function plexArtists() {
 	return out;
 }
 
+/** "Bad Blood (Original Mix)" → "Bad Blood": the part MusicBrainz titles share. */
+const baseTitle = (t) => t.replace(/\s*[([].*$/, '').trim();
+
+async function trackTitles(key) {
+	const c = await plex(`/library/metadata/${key}/allLeaves`, { 'X-Plex-Container-Start': 0, 'X-Plex-Container-Size': 40 }).catch(() => ({}));
+	const out = [];
+	for (const m of c.Metadata ?? []) {
+		const t = String(m.title ?? '');
+		out.push(t, baseTitle(t));
+	}
+	return [...new Set(out.filter(Boolean))];
+}
+
 async function albumTitles(key) {
 	const c = await plex(`/library/metadata/${key}/children`).catch(() => ({}));
 	return (c.Metadata ?? []).map((m) => String(m.title ?? '')).filter(Boolean);
@@ -193,7 +206,7 @@ const albumKey = (s) =>
 		.trim();
 
 /** MusicBrainz id for an artist without one in Plex, or null when not sure. */
-async function findMbid(name, discogsUrl, plexKey) {
+export async function findMbid(name, discogsUrl, plexKey) {
 	// a. Discogs → MusicBrainz: MusicBrainz keeps links to Discogs artist pages.
 	const did = discogsUrl?.match(/discogs\.com\/artist\/(\d+)/)?.[1];
 	if (did) {
@@ -216,6 +229,17 @@ async function findMbid(name, discogsUrl, plexKey) {
 		const rg = await mb(`release-group?artist=${a.id}&limit=100`);
 		if ((rg?.['release-groups'] ?? []).some((g) => mine.has(albumKey(String(g.title ?? ''))))) {
 			return { mbid: a.id, via: 'naam + album' };
+		}
+	}
+	// Dance: Plex "albums" are often singles MusicBrainz files differently — compare track titles.
+	const songs = await trackTitles(plexKey);
+	if (!songs.length) return null;
+	const want = new Set(songs.map(albumKey).filter(Boolean));
+	const or = [...new Set(songs.map(baseTitle).filter(Boolean))].slice(0, 8).map((t) => `recording:"${luc(t)}"`).join(' OR ');
+	for (const a of same.slice(0, 3)) {
+		const r = await mb(`recording?query=${encodeURIComponent(`arid:${a.id} AND (${or})`)}&limit=25`);
+		if ((r?.recordings ?? []).some((x) => want.has(albumKey(String(x.title ?? ''))) || want.has(albumKey(baseTitle(String(x.title ?? '')))))) {
+			return { mbid: a.id, via: 'naam + nummer' };
 		}
 	}
 	return null;
@@ -341,7 +365,13 @@ async function main() {
 	);
 }
 
-main().catch((e) => {
-	console.error('artistindex:', e instanceof Error ? e.message : e);
-	process.exit(1);
-});
+export function setToken(t) {
+	TOKEN = t;
+}
+
+if (import.meta.main) {
+	main().catch((e) => {
+		console.error('artistindex:', e instanceof Error ? e.message : e);
+		process.exit(1);
+	});
+}
