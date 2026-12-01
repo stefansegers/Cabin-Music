@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Cabin Music: daily artist index (new artists, MusicBrainz ids, wide photos) → KV. See
+     scripts/artistindex.mjs. Install: cp to ~/Library/LaunchAgents/ and
+     launchctl bootstrap gui/$(id -u) <that file>. Logs: ~/Library/Logs/cabin-artistindex.log -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>nl.stefansegers.cabin-artistindex</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/sh</string>
+		<string>-c</string>
+		<string>exec /opt/homebrew/bin/node scripts/artistindex.mjs >> "$HOME/Library/Logs/cabin-artistindex.log" 2>&amp;1</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>/Users/stefansegers/docker/cabin-music</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+	</dict>
+	<key>StartCalendarInterval</key>
+	<dict>
+		<key>Hour</key>
+		<integer>9</integer>
+		<key>Minute</key>
+		<integer>0</integer>
+	</dict>
+</dict>
+</plist>
