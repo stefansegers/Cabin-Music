@@ -17,9 +17,6 @@ export type SyncStart = {
 	sectionIds: string[];
 	viaProxy: boolean;
 	from: number; // resume: index in the sorted artist list
-	/** 'fill' = top-up run: only artists already stored WITHOUT a wide photo, asked again at
-	 *  fanart.tv by their MusicBrainz id (fast; no TheAudioDB/Discogs, so it runs from the live site). */
-	mode?: 'full' | 'fill';
 };
 export type SyncMsg =
 	| { type: 'total'; total: number }
@@ -95,21 +92,6 @@ async function flush(cfg: SyncStart, pending: Record<string, unknown>): Promise<
 	throw new Error('Opslaan mislukt (/ext/store)');
 }
 
-const FILL_PACE_MS = 400; // fanart.tv: personal key, generous limit
-
-/** Top-up for one artist: stored answer without a wide photo + fanart.tv → merged answer, or null. */
-async function fillOne(name: string, mbid: string): Promise<{ entry: unknown | null; asked: boolean }> {
-	const res = await fetch(`/ext/artist?${new URLSearchParams({ name, stored: '1' })}`).catch(() => null);
-	if (!res?.ok) return { entry: null, asked: false }; // not stored: the full run handles it
-	const stored: any = await res.json().catch(() => null);
-	if (!stored || stored.wide?.length || !mbid) return { entry: null, asked: false };
-	const f = await fetch(`/ext/fanart?mbid=${encodeURIComponent(mbid)}`).catch(() => null);
-	const x: any = f?.ok ? await f.json().catch(() => null) : null;
-	if (!x?.wide?.length) return { entry: null, asked: true };
-	const sources = [...new Set([...(stored.sources ?? []), 'fanart.tv'])];
-	return { entry: { ...stored, wide: x.wide, sources }, asked: true };
-}
-
 async function run(cfg: SyncStart) {
 	running = true;
 	const pending: Record<string, unknown> = {};
@@ -125,14 +107,6 @@ async function run(cfg: SyncStart) {
 				if (g) mbid = String(g.id).slice(7);
 			} catch {
 				/* name only */
-			}
-			if (cfg.mode === 'fill') {
-				const { entry, asked } = await fillOne(a.name, mbid);
-				if (entry) pending[a.name] = entry;
-				post({ type: 'item', index: i, name: a.name, wide: !!entry, photo: false, bio: false, live: asked });
-				if (Object.keys(pending).length >= FLUSH_EVERY) await flush(cfg, pending);
-				if (asked) await sleep(FILL_PACE_MS);
-				continue;
 			}
 			const q = new URLSearchParams({ name: a.name });
 			if (mbid) q.set('mbid', mbid);

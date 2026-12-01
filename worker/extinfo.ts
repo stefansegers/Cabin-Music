@@ -201,28 +201,6 @@ async function fanart(env: ExtEnv, ctx: Ctx, mbid: string | null): Promise<strin
 		.slice(0, 4);
 }
 
-/** GET /ext/fanart?mbid=… — just fanart.tv's backgrounds (top-up run for artists stored without a
- *  wide photo). Edge-cached: a hit for two weeks, none for a day. */
-export async function handleExtFanart(env: ExtEnv, url: URL): Promise<Response> {
-	const raw = (url.searchParams.get('mbid') ?? '').trim();
-	const mbid = /^[0-9a-f-]{36}$/i.test(raw) ? raw.toLowerCase() : null;
-	if (!mbid) return new Response('missing mbid', { status: 400 });
-	const cacheKey = new Request(`https://ext-cache.invalid/fanart/v1?m=${mbid}`);
-	const cache = (caches as unknown as { default: Cache }).default;
-	const cached = await cache.match(cacheKey);
-	if (cached) return cached;
-	const ctx: Ctx = { failed: false, why: [] };
-	const wide = await fanart(env, ctx, mbid);
-	const res = new Response(JSON.stringify({ wide, failed: ctx.why }), {
-		headers: {
-			'content-type': 'application/json',
-			'cache-control': ctx.shaky ? 'no-store' : `public, max-age=${wide.length ? HIT_TTL : MISS_TTL}`
-		}
-	});
-	if (!ctx.shaky) await cache.put(cacheKey, res.clone());
-	return res;
-}
-
 /** Discogs profile markup → plain text: [a=Name] → Name, [l=Label] → Label, [url=…]x[/url] → x. */
 function discogsText(t: string): string {
 	return t
@@ -281,16 +259,6 @@ export async function handleExtArtist(request: Request, env: ExtEnv, url: URL): 
 	const mbidRaw = (url.searchParams.get('mbid') ?? '').trim();
 	const mbid = /^[0-9a-f-]{36}$/i.test(mbidRaw) ? mbidRaw.toLowerCase() : null;
 	if (!name && !mbid) return new Response('missing name', { status: 400 });
-
-	// ?stored=1: only what the bulk run stored (KV), 404 otherwise — for the top-up run, which must
-	// not set off live lookups (Discogs is rate-limited from Cloudflare anyway).
-	if (url.searchParams.get('stored') === '1') {
-		const hit = (await readBucket(env, bucketKey(norm(name))))[norm(name)];
-		return new Response(hit ? JSON.stringify(hit) : 'not stored', {
-			status: hit ? 200 : 404,
-			headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }
-		});
-	}
 
 	// Cache per normalized query (the request URL itself may differ in casing/order). The store's
 	// generation is part of the key: every bulk-run flush bumps it, so older edge-cached answers
