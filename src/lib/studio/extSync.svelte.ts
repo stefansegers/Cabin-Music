@@ -29,7 +29,11 @@ export const extSync = $state({
 	msPerItem: 0
 });
 
+/** Top-up run (only artists without a wide photo → fanart.tv). Not resumable: it is quick. */
+export const extFill = $state({ running: false, done: 0, total: 0, found: 0, stored: 0, finishedAt: 0, current: '', error: '' });
+
 let worker: Worker | null = null;
+let fillWorker: Worker | null = null;
 let wakeLock: { release(): Promise<void> } | null = null;
 let t0 = 0;
 let n0 = 0;
@@ -61,7 +65,7 @@ async function keepAwake(on: boolean) {
 
 export function startExtSync(): void {
 	const a = session.active;
-	if (extSync.running || !a || !session.token) return;
+	if (extSync.running || extFill.running || !a || !session.token) return;
 	// Music libraries only: audiobook "artists" are authors, no use looking them up.
 	const sectionIds = library.sections.filter((s) => !/audiobook|luisterboek/i.test(s.title)).map((s) => s.key);
 	if (!sectionIds.length) return;
@@ -107,6 +111,49 @@ export function stopExtSync(): void {
 	extSync.waiting = 'Stoppen…';
 	// The worker answers 'done' after its last flush; terminate anyway if it hangs.
 	setTimeout(() => worker && stop(), 30000);
+}
+
+export function startExtFill(): void {
+	const a = session.active;
+	if (extSync.running || extFill.running || !a || !session.token) return;
+	const sectionIds = library.sections.filter((s) => !/audiobook|luisterboek/i.test(s.title)).map((s) => s.key);
+	if (!sectionIds.length) return;
+	Object.assign(extFill, { running: true, done: 0, total: 0, found: 0, stored: 0, finishedAt: 0, current: '', error: '' });
+	const end = (error = '') => {
+		fillWorker?.terminate();
+		fillWorker = null;
+		Object.assign(extFill, { running: false, current: '', error, finishedAt: error ? 0 : Date.now() });
+		void keepAwake(false);
+	};
+	fillWorker = new Worker(new URL('./extSync.worker.ts', import.meta.url), { type: 'module' });
+	fillWorker.onerror = (e) => end(e.message || 'Worker-fout');
+	fillWorker.onmessage = (e: MessageEvent<SyncMsg>) => {
+		const m = e.data;
+		if (m.type === 'total') extFill.total = m.total;
+		else if (m.type === 'item') {
+			extFill.done = m.index + 1;
+			extFill.current = m.name;
+			if (m.wide) extFill.found++;
+		} else if (m.type === 'stored') extFill.stored += m.count;
+		else if (m.type === 'done') end();
+		else if (m.type === 'error') end(m.message);
+	};
+	void keepAwake(true);
+	fillWorker.postMessage({
+		type: 'start',
+		mode: 'fill',
+		baseUri: a.baseUri,
+		plexToken: a.accessToken,
+		accountToken: session.token,
+		clientId: getClientId(),
+		sectionIds,
+		viaProxy: import.meta.env.PROD,
+		from: 0
+	} satisfies SyncStart);
+}
+
+export function stopExtFill(): void {
+	fillWorker?.postMessage({ type: 'stop' });
 }
 
 export function resetExtSync(): void {
