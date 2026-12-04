@@ -265,11 +265,11 @@ async function scan(sectionId: string, signal?: AbortSignal): Promise<MixRelease
 const scanning = new Map<string, Promise<MixRelease[]>>();
 
 /** Load this section's releases: today's cache right away, otherwise a (background) scan. */
-export function loadMixReleases(sectionId: string, signal?: AbortSignal): Promise<MixRelease[]> {
+export function loadMixReleases(sectionId: string, signal?: AbortSignal, force = false): Promise<MixRelease[]> {
 	const c = fromCache(sectionId);
 	if (c) {
 		if (!releases[sectionId]) adopt(sectionId, c.releases);
-		if (c.day === today()) return Promise.resolve(c.releases);
+		if (c.day === today() && !force) return Promise.resolve(c.releases);
 	}
 	let p = scanning.get(sectionId);
 	if (!p) {
@@ -285,13 +285,29 @@ export function loadMixReleases(sectionId: string, signal?: AbortSignal): Promis
 	return p;
 }
 
-/** The release's tracks, in order, ready to play. */
-export async function releaseTracks(r: MixRelease): Promise<Metadata[]> {
+async function fetchTracks(keys: string[]): Promise<Map<string, Metadata>> {
 	const got = new Map<string, Metadata>();
-	for (let i = 0; i < r.keys.length; i += 80) {
-		const chunk = r.keys.slice(i, i + 80);
+	for (let i = 0; i < keys.length; i += 80) {
+		const chunk = keys.slice(i, i + 80);
 		const data = await serverFetch<any>(`/library/metadata/${chunk.join(',')}`);
 		for (const t of data?.MediaContainer?.Metadata ?? []) got.set(String(t.ratingKey), t as Metadata);
+	}
+	return got;
+}
+
+/** The release's tracks, in order, ready to play. When some are gone (the library changed since the
+ *  day's scan: files moved or merged, so Plex gave them new ids), scan again once and use the fresh
+ *  list — otherwise those tracks would silently be skipped. */
+export async function releaseTracks(r: MixRelease): Promise<Metadata[]> {
+	let got = await fetchTracks(r.keys);
+	if (r.keys.some((k) => !got.has(k))) {
+		logEvent(`mixes: ${r.title} has ${r.keys.length - got.size} missing tracks — rescanning`);
+		await loadMixReleases(r.sectionId, undefined, true);
+		const fresh = byDir.get(r.id);
+		if (fresh && fresh !== r) {
+			r = fresh;
+			got = await fetchTracks(r.keys);
+		}
 	}
 	return r.keys.map((k) => got.get(k)).filter((t): t is Metadata => !!t?.Media?.[0]?.Part?.[0]?.key);
 }
