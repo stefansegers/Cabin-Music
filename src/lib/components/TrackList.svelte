@@ -58,6 +58,17 @@
 		sortBy === 'order' && discs && new Set(tracks.map((t) => t.parentIndex ?? 1)).size > 1
 	);
 
+	// With disc headings, ordinal numbers start again at 1 on each disc (Disc 2: 1, 2, 3…).
+	const discPos = $derived.by(() => {
+		const pos: number[] = [];
+		let n = 0;
+		shown.forEach((t, i) => {
+			n = i && (t.parentIndex ?? 1) === (shown[i - 1].parentIndex ?? 1) ? n + 1 : 1;
+			pos.push(n);
+		});
+		return pos;
+	});
+
 	const currentKey = $derived(currentTrack()?.ratingKey);
 
 	// Brief "added to queue" confirmation per row (plus → check, then back).
@@ -98,7 +109,7 @@
 					{#if active}
 						<Icon name={player.playing ? 'pause' : 'play'} size={14} />
 					{:else}
-						{ordinal || sortBy !== 'order' ? i + 1 : (t.index ?? i + 1)}
+						{multiDisc && ordinal ? discPos[i] : ordinal || sortBy !== 'order' ? i + 1 : (t.index ?? i + 1)}
 					{/if}
 				</span>
 				<span class="main">
@@ -154,14 +165,19 @@
 	li:nth-child(odd) {
 		background: var(--stripe);
 	}
+	/* Disc heading: a clear break between the discs of a double CD (like Plex's "Disc 1 / Disc 2"). */
 	li.disc {
 		background: none;
-		padding: 1.1rem 0.9rem 0.5rem;
-		color: var(--text-dim);
-		font-size: 0.92rem;
-		font-weight: 600;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
+		border-radius: 0;
+		margin: 1.75rem 0 0.4rem;
+		padding: 0 0.9rem 0.6rem;
+		border-bottom: 1px solid var(--surface);
+		color: var(--text);
+		font-size: 1.35rem;
+		font-weight: 700;
+	}
+	li.disc:first-child {
+		margin-top: 0.25rem;
 	}
 	.track {
 		flex: 1 1 auto;

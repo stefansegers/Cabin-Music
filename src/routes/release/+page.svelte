@@ -55,6 +55,7 @@
 		title={r.title}
 		subtitle={r.artist ?? 'Various artists'}
 		{tracks}
+		discs
 		{loading}
 		{error}
 		onPlay={() => playList(tracks, 0, { shuffle: false })}

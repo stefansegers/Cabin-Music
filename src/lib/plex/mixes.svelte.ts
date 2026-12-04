@@ -55,7 +55,7 @@ export function setNotMix(id: string, on: boolean): void {
 	writeJSON(NOTMIX_KEY, notMix.ids);
 }
 
-const VERSION = 3; // bump when the detection changes, so caches rebuild
+const VERSION = 4; // bump when the detection or play order changes, so caches rebuild
 const MIN_TRACKS = 4;
 const MIN_SHARE = 0.7; // of a folder's tracks must end without silence
 const SILENCE_DB = 20; // an ending this far below the track's level counts as silence
@@ -167,13 +167,15 @@ export function buildRelease(
 ): MixRelease {
 	// Play order: disc, then track number from the tags — a double CD in one folder has two "01"s, and
 	// its file names alone mix the discs up (Mazzo Presents Manic Monday). File name when tags lack it.
-	// Disc folders (CD1/CD2) count as discs too, for files whose disc tag is missing.
+	// A disc folder (CD2, Disc 02) names the disc; otherwise the disc tag. Not the folder itself: some
+	// tracks of a disc may sit loose next to the disc folders (iT The 12th Album) and would jump ahead.
 	const tagged = tracks.every((t) => (t.idx ?? 0) > 0);
-	const folder = (t: ReleaseTrack) => t.file.slice(0, t.file.lastIndexOf('/'));
+	const discOf = (t: ReleaseTrack) => {
+		const m = /\/(?:disc|disk|cd)[\s_-]*(\d{1,2})\/[^/]*$/i.exec(t.file);
+		return (m ? Number(m[1]) : 0) || t.disc || 1;
+	};
 	tracks.sort((a, b) =>
-		tagged
-			? (a.disc || 1) - (b.disc || 1) || byName(folder(a), folder(b)) || a.idx! - b.idx! || byName(a.file, b.file)
-			: byName(a.file, b.file)
+		tagged ? discOf(a) - discOf(b) || a.idx! - b.idx! || byName(a.file, b.file) : byName(a.file, b.file)
 	);
 	const parts = id.split('/');
 	const title = cleanTitle(parts[parts.length - 1] ?? id);

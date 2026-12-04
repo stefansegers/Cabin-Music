@@ -17,7 +17,8 @@
 		art,
 		onPlay,
 		extra,
-		showArtist = true
+		showArtist = true,
+		discs = false
 	}: {
 		kind: string;
 		title: string;
@@ -31,6 +32,8 @@
 		/** More buttons after Play / Shuffle. */
 		extra?: Snippet;
 		showArtist?: boolean;
+		/** Disc headings (Disc 1, Disc 2) when the tracks span more than one disc. */
+		discs?: boolean;
 	} = $props();
 
 	function fmtLength(ms: number): string {
@@ -81,7 +84,7 @@
 	{:else if error}
 		<p class="err">{error}</p>
 	{:else}
-		<TrackList {tracks} {showArtist} ordinal sortable bind:view />
+		<TrackList {tracks} {showArtist} {discs} ordinal sortable bind:view />
 	{/if}
 </section>
 
